@@ -7257,10 +7257,10 @@ const capture=()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=loc
 const digest=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,"0")).join("");
 const baseline={};try{const old=JSON.parse(localStorage.getItem(BASE)||"{}");for(const [k,v] of Object.entries(old))if(noteKey(k)&&typeof v==="string")baseline[k]=v;}catch(_){}
 const persist=()=>{let stored={};try{stored=JSON.parse(localStorage.getItem(BASE)||"{}");}catch(_){}Object.assign(stored,baseline);localStorage.setItem(BASE,JSON.stringify(stored));};
-let db,auth,fs,busy=false,running=false,timer=null,conflicts=[];
+let db,auth,fs,busy=false,running=false,timer=null,conflicts=[],lastAttempt=0;
 const section=document.createElement("div");section.id="bee-note-conflicts";section.style.cssText="margin-top:12px;max-height:400px;overflow:auto";panel.append(section);
 async function setup(){
- if(db)return;
+ if(db){await auth.authStateReady();return;}
  if(!window.beeFirebase?.prepare)throw Error("Nie znaleziono modułu logowania Firebase.");
  const instance=await window.beeFirebase.prepare();
  fs=window.beeV9.sdk(await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js"),instance.auth);
@@ -7316,7 +7316,7 @@ async function resolve(c,mode){
 async function sync(){
  if(busy||!running)return;
  if(!navigator.onLine){say("Brak internetu — notatki pozostają lokalnie.");return;}
- busy=true;
+ busy=true;lastAttempt=Date.now();
  const changedKeys=[];
  try{
   await setup();const user=auth.currentUser;
@@ -7369,18 +7369,32 @@ async function sync(){
  }catch(e){say("Synchronizacja wstrzymana: "+(e?.code||"")+" "+(e?.message||e)+"\nNotatki lokalne nie zostały usunięte.");}
  finally{if(changedKeys.length)refreshNotes(changedKeys);busy=false;}
 }
+// Jeden zegar dla notatek; sprawdzanie lokalne nie wykonuje odczytów Firebase.
+function autoTick(){
+ if(!running||localStorage.getItem(FLAG)!=="1"||busy||window.beeExitPaused||document.hidden||!navigator.onLine)return;
+ if(Date.now()-lastAttempt<120000)return;
+ void sync();
+}
+function arm(){
+ if(timer!==null)clearInterval(timer);
+ timer=setInterval(autoTick,5000);
+}
 async function start(){
  try{await setup();if(!auth.currentUser){say("Najpierw zaloguj się przez Google w panelu Firebase.");return;}
- if(!localStorage.getItem(FLAG)&&!confirm("Włączyć synchronizację notatek? Zachowaj kopie JSON obu urządzeń."))return;
- localStorage.setItem(FLAG,"1");running=true;if(timer)clearInterval(timer);timer=setInterval(()=>window.beeV9.auto("notes",sync),120000);await sync();
+ if(localStorage.getItem(FLAG)!=="1"&&!confirm("Włączyć synchronizację notatek? Zachowaj kopie JSON obu urządzeń."))return;
+ localStorage.setItem(FLAG,"1");running=true;arm();await sync();
  }catch(e){say("Błąd inicjalizacji Firebase: "+(e?.message||e));}
 }
 window.beeExitModules.notes={busy:()=>busy,run:()=>running?sync():Promise.resolve()};
 $("bee-live-enable").addEventListener("click",start);
-$("bee-live-disable").addEventListener("click",()=>{running=false;if(timer)clearInterval(timer);timer=null;localStorage.removeItem(FLAG);say("Synchronizacja wyłączona. Notatki pozostają na urządzeniu.");});
+$("bee-live-disable").addEventListener("click",()=>{running=false;if(timer!==null)clearInterval(timer);timer=null;localStorage.removeItem(FLAG);say("Synchronizacja wyłączona. Notatki pozostają na urządzeniu.");});
 $("bee-live-check").addEventListener("click",()=>running?sync():start());
+window.addEventListener("online",autoTick);
+document.addEventListener("visibilitychange",autoTick);
+window.addEventListener("pageshow",autoTick);
 say("Synchronizacja notatek: oczekiwanie na zalogowanie Google.");
-if(localStorage.getItem(FLAG)==="1")setup().then(()=>{running=true;timer=setInterval(()=>window.beeV9.auto("notes",sync),120000);sync();}).catch(e=>say("Nie można uruchomić: "+(e?.message||e)));
+if(localStorage.getItem(FLAG)==="1"){running=true;arm();autoTick();}
+
 })();
 </script>
 <script type="module" id="bee-hive-cloud-engine">
