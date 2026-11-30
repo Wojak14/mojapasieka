@@ -2822,7 +2822,7 @@ let gpsAutoSaveInterval = null;
 // 📏 AUTO SCALE TEKSTU
 // =========================
 function autoScaleCalendarText(){
-  return beeKeepCalendarPosition(() => {
+
   document.querySelectorAll("td").forEach(td => {
 
     const content = td.querySelector(".day-content");
@@ -2837,7 +2837,6 @@ function autoScaleCalendarText(){
       size--;
       content.style.fontSize = size + "px";
     }
-  });
   });
 }
 
@@ -3362,26 +3361,7 @@ function beeNoteIcons(note) {
   return [...new Set(icons)];
 }
 
-// V9.7: preserve the visible calendar position during synchronous layout updates.
-function beeKeepCalendarPosition(action) {
-  const root = document.scrollingElement || document.documentElement;
-  const field = currentMonth && getMonthlyTextarea(currentMonth);
-  const cell = document.querySelector('.calendar-scroll td.bee-selected-note-day');
-  const visible = el => { if (!el || !el.isConnected) return false; const r=el.getBoundingClientRect(); return r.bottom>0 && r.top<window.innerHeight; };
-  const anchor = visible(field) ? field : visible(cell) ? cell : null;
-  const top = anchor ? anchor.getBoundingClientRect().top : 0;
-  const x = root.scrollLeft, y = root.scrollTop;
-  try { return action(); }
-  finally {
-    if (anchor && anchor.isConnected) {
-      const delta = anchor.getBoundingClientRect().top-top;
-      if (Math.abs(delta)>0.5) root.scrollTop += delta;
-      if (root.scrollLeft!==x) root.scrollLeft=x;
-    } else if (root.scrollTop!==y) { root.scrollTop=y; root.scrollLeft=x; }
-  }
-}
 function updateMarkers() {
-  return beeKeepCalendarPosition(() => {
   document.querySelectorAll("td .day-number").forEach(span => {
     const td = span.closest("td");
     if (!td) return;
@@ -3397,7 +3377,7 @@ function updateMarkers() {
     const key = `${day}.${month}.${calendarYear}`;
 
     const oldMarker = td.querySelector(".note-marker");
-
+    if (oldMarker) oldMarker.remove();
 
     const noteData = readNoteForDate(key);
     const hasTextNote = !!(noteData && noteData.trim() !== "");
@@ -3407,46 +3387,39 @@ function updateMarkers() {
       td.classList.add("has-note");
       if (hasTextNote) applySmartColorsAndAlerts(td, noteData);
 
-      const marker = oldMarker || document.createElement("span");
+      const marker = document.createElement("span");
       marker.className = "note-marker";
       const icons = beeNoteIcons(noteData);
       if (hasTextNote && icons.length === 0) icons.push("📒");
       if (hasVoice) icons.push("🎙️");
-      const nextIcons = icons.join(" ");
-      if (marker.textContent !== nextIcons) marker.textContent = nextIcons;
-      if (!oldMarker) span.after(marker);
-    } else if (oldMarker) {
-      oldMarker.remove();
+      marker.textContent = icons.join(" ");
+      span.after(marker);
     }
   });
   beeMarkTodayPermanently();
-  });
 }
 
 // Firebase: odśwież widoczne notatki i ikony bez przeładowania strony.
 // Zdarzenie wysyła wyłącznie silnik synchronizacji po trwałym zapisie w localStorage.
-window.beeRefreshSyncedNotes = function(keys) {
-  return beeKeepCalendarPosition(() => {
-    const date = selectedNoteDateKey();
-    if (date && getNoteKeyCandidates(date).some(key => keys.includes(key))) {
-      const field = getMonthlyTextarea(currentMonth);
-      // Każde zdarzenie input zapisuje tekst natychmiast. Pobranie jest
-      // chronione przed nadpisaniem zmian lokalnych przez silnik synchronizacji.
-      if (field) {
-        const value = readNoteForDate(date);
-        if (field.value !== value) {
-          const a = field.selectionStart, b = field.selectionEnd;
-          field.value = value;
-          if (document.activeElement === field) field.setSelectionRange(Math.min(a,value.length),Math.min(b,value.length));
-        }
+document.addEventListener("bee:calendar-notes-updated", event => {
+  const keys = Array.isArray(event.detail?.keys) ? event.detail.keys : [];
+  if (!keys.length) return;
+  const selectedDate = selectedNoteDateKey();
+  if (selectedDate && keys.includes(getApiaryKey(selectedDate))) {
+    const field = getMonthlyTextarea(currentMonth);
+    if (field) {
+      const saved = localStorage.getItem(getApiaryKey(selectedDate));
+      // Nie zastępuj tekstu wpisywanego właśnie przez użytkownika.
+      if (document.activeElement !== field || field.value === saved) {
+        field.value = saved ?? "";
       }
     }
-    updateMarkers();
-    autoScaleCalendarText();
-    document.dispatchEvent(new CustomEvent("bee:calendar-notes-updated", {detail:{keys}}));
-    return true;
-  });
-};
+  }
+  updateMarkers();
+  if (typeof autoScaleCalendarText === "function") {
+    setTimeout(autoScaleCalendarText, 50);
+  }
+});
 
 // --- OTWIERANIE NOTATKI PO KLIKU ---
 // Delegacja zdarzeń jest konieczna, bo układ dni jest odświeżany przy zmianie roku.
@@ -3460,7 +3433,10 @@ document.addEventListener("click", event => {
   const span = cell.querySelector(".day-number[data-day][data-month]");
   if (!span) return;
 
-  // Pole jest zapisywane przy każdym input; nie zapisuj ponownie starego widoku.
+  // Zapisz edytowaną notatkę poprzedniego dnia przed przełączeniem.
+  if (currentDay && currentMonth && textarea) {
+    writeNoteForDate(getDateNoteKey(currentDay, currentMonth), textarea.value);
+  }
   stopActiveVoiceRecognition();
 
   document.querySelectorAll(".calendar-scroll td.bee-selected-note-day").forEach(td => td.classList.remove("bee-selected-note-day"));
@@ -4055,11 +4031,9 @@ function loadWeather5Days() {
     const locationBox = document.getElementById("location-box");
 
     const showError = (message) => {
-      beeKeepCalendarPosition(() => {
       if (weatherBox) weatherBox.innerHTML = "⚠️ Nie udało się pobrać pogody: " + message;
       if (forecastBox) forecastBox.innerHTML = "";
       if (beeBox) beeBox.textContent = "Sprawdź połączenie internetowe i lokalizację pasieki.";
-      });
       resolve(null);
     };
 
@@ -4088,6 +4062,8 @@ function loadWeather5Days() {
 
         let loc = {};
         try { loc = await getLocationData(lat, lon); } catch (_) {}
+        renderLocation(lat, lon, loc);
+
         const current = data.current;
         const daily = data.daily;
         const temp = Number(current.temperature_2m);
@@ -4099,8 +4075,6 @@ function loadWeather5Days() {
         const beeStatus = (temp >= 15 && wind < 20) ? "🐝 IDEALNE" : (temp >= 12 ? "🐝 ŚREDNIE" : "❄ SŁABE");
         const color = beeStatus.includes("IDEALNE") ? "green" : beeStatus.includes("ŚREDNIE") ? "orange" : "red";
 
-        beeKeepCalendarPosition(() => {
-        renderLocation(lat, lon, loc);
         if (weatherBox) {
           weatherBox.innerHTML = `<b>🌡 Teraz:</b><br>Temp: ${temp}°C<br>💨 Wiatr: ${wind} km/h<br>🌧 Opady teraz: ${current.precipitation ?? 0} mm<br><b>Dzisiaj:</b> ${todayMin}–${todayMax}°C, maks. wiatr ${todayWind} km/h, szansa opadów ${todayRain ?? "brak danych"}%<br><span style="color:${color};font-weight:bold">${beeStatus}</span>`;
         }
@@ -4137,7 +4111,6 @@ function loadWeather5Days() {
           }
         }
 
-        });
         resolve({ beeStatus, today: { wind: todayWind, rain: todayRain, temp }, forecast: daily });
       } catch (error) {
         console.error("Błąd pobierania pogody pasieki:", error);
@@ -4283,7 +4256,7 @@ function generateBeeForecast(days){
   // --- ASYSTENT PSZCZELARZA + NADCHODZĄCE PRACE ---
   async function loadWeatherAndAssist(){
     const weatherData = await loadWeather5Days();
-    beeKeepCalendarPosition(() => updateSmartAssistant(weatherData));
+    updateSmartAssistant(weatherData);
   }
 
  function updateSmartAssistant(weatherData){
@@ -7209,7 +7182,7 @@ if ("serviceWorker" in navigator) {
 
 <section id="bee-live-sync" style="margin:18px 5px;padding:14px;background:#fffdf5;border:1px solid #d9bd63;border-radius:12px;max-width:1100px">
 <h2>☁️ Synchronizacja notatek kalendarza — Android ↔ Windows</h2>
-<p>Zaloguj się na obu urządzeniach na to samo konto Google. Synchronizacja notatek tekstowych: LIVE SYNC — nasłuch zmian Firebase w aktywnej aplikacji. Wcześniejsze różniące się wpisy są chronione i wyświetlane poniżej do ręcznego rozstrzygnięcia. Karty uli i nagrania głosowe nie są tutaj zmieniane.</p>
+<p>Zaloguj się na obu urządzeniach na to samo konto Google. Synchronizacja notatek tekstowych działa co 8 sekund. Wcześniejsze różniące się wpisy są chronione i wyświetlane poniżej do ręcznego rozstrzygnięcia. Karty uli i nagrania głosowe nie są tutaj zmieniane.</p>
 <button id="bee-live-enable" type="button" style="padding:10px;background:#fbc02d;border:0;border-radius:8px;font-weight:bold">Włącz synchronizację notatek</button>
 <button id="bee-live-disable" type="button" style="padding:10px;margin-left:5px">Wyłącz</button>
 <button id="bee-live-check" type="button" style="padding:10px;margin-left:5px">Synchronizuj teraz</button>
@@ -7238,7 +7211,7 @@ window.beeV9=(()=>{
  function check(){budget();add('checks',1);}
  function render(){const e=document.getElementById('bee-v9-stats');if(e){const v=stats();e.textContent=`Dzisiaj na tym urządzeniu: odczyty ${v.reads}/20000 | próby zapisów ${v.writes}/8000 | próby usunięć ${v.deletes}/8000 | cykle ${v.checks}. Szacunek, nie licznik rozliczeniowy Firebase.`;}}
  async function storage(){const e=document.getElementById('bee-v9-storage');if(!e)return;let n=0;for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);n+=2*(k.length+(localStorage.getItem(k)||'').length);}let msg='localStorage: około '+Math.round(n/1024)+' KiB.'+(n>3500000?' UWAGA: wykonaj kopię danych.':'');try{const x=await navigator.storage.estimate();if(x.quota){msg+=' Pamięć witryny: '+Math.round(x.usage/x.quota*100)+'%.';if(x.usage/x.quota>.8)msg+=' UWAGA: mało miejsca.';}}catch(e){}e.textContent=msg;}
- window.addEventListener('load',()=>{render();storage();setInterval(storage,120000);});return {account,sdk,auto,check,storage,budget,add};
+ window.addEventListener('load',()=>{render();storage();setInterval(storage,120000);});return {account,sdk,auto,check,storage};
 })();
 </script><script type="module" id="bee-live-sync-engine">
 (async()=>{
@@ -7248,34 +7221,14 @@ const P="bee-live-sync:", FLAG=P+"enabled", BASE=P+"baseline";
 const noteKey=k=>/^(?:(?:pasieka_\d+|default)_)?\d{2}\.\d{2}\.\d{4}$/.test(k);
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const say=x=>{status.textContent=x;};
-const refreshNotes=keys=>{
- if(!keys.length)return true;
- try{return window.beeRefreshSyncedNotes(keys)===true;}
- catch(e){console.warn("Aktualizacja kalendarza",e);return false;}
-};
 const capture=()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(noteKey(k))o[k]=localStorage.getItem(k);}return o;};
 const digest=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,"0")).join("");
 const baseline={};try{const old=JSON.parse(localStorage.getItem(BASE)||"{}");for(const [k,v] of Object.entries(old))if(noteKey(k)&&typeof v==="string")baseline[k]=v;}catch(_){}
 const persist=()=>{let stored={};try{stored=JSON.parse(localStorage.getItem(BASE)||"{}");}catch(_){}Object.assign(stored,baseline);localStorage.setItem(BASE,JSON.stringify(stored));};
-let db,auth,fs,busy=false,running=false,timer=null,conflicts=[],lastAttempt=0;
-let unsubscribe=null, liveCloud=null, liveUid=null, pending=false, retryAt=0, lastLocal="", listenerGeneration=0;
-function stopLive(){listenerGeneration++;if(unsubscribe)unsubscribe();unsubscribe=null;liveCloud=null;liveUid=null;}
-function queueSync(){pending=true;}
-function listen(user){
- if(unsubscribe&&liveUid===user.uid)return;
- stopLive();window.beeV9.account(user.uid);window.beeV9.budget();liveUid=user.uid;const generation=listenerGeneration;
- unsubscribe=fs.onSnapshot(fs.collection(db,"users",user.uid,"syncKeys"),{includeMetadataChanges:true},snap=>{
- if(generation!==listenerGeneration||!running||auth.currentUser?.uid!==user.uid)return;
- if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
- try{window.beeV9.add("reads",Math.max(1,liveCloud===null?snap.size:snap.docChanges().length));window.beeV9.budget();
- const next=new Map();snap.forEach(d=>{const v=d.data();if(typeof v.key==="string"&&noteKey(v.key)&&typeof v.value==="string")next.set(v.key,v.value);});
- liveCloud=next;queueSync();
- }catch(e){stopLive();retryAt=Date.now()+120000;say(e.message);}
- },e=>{if(generation!==listenerGeneration)return;stopLive();retryAt=Date.now()+120000;say("Nasłuch Firebase: "+e.message);});
-}
+let db,auth,fs,busy=false,running=false,timer=null,conflicts=[];
 const section=document.createElement("div");section.id="bee-note-conflicts";section.style.cssText="margin-top:12px;max-height:400px;overflow:auto";panel.append(section);
 async function setup(){
- if(db){await auth.authStateReady();return;}
+ if(db)return;
  if(!window.beeFirebase?.prepare)throw Error("Nie znaleziono modułu logowania Firebase.");
  const instance=await window.beeFirebase.prepare();
  fs=window.beeV9.sdk(await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js"),instance.auth);
@@ -7320,29 +7273,24 @@ async function resolve(c,mode){
   }else{
    const snap=await fs.getDocFromServer(ref),remote=snap.exists()?snap.data().value:null;
    if(remote!==c.remote||typeof remote!=="string")throw Error("Notatka w chmurze zmieniła się. Synchronizuj ponownie.");
-   if(localStorage.getItem(c.key)!==currentLocal)throw Error("Notatka lokalna zmieniła się. Synchronizuj ponownie.");
    localStorage.setItem(c.key,remote);baseline[c.key]=remote;
-   refreshNotes([c.key]);
+   document.dispatchEvent(new CustomEvent("bee:calendar-notes-updated",{detail:{keys:[c.key]}}));
   }
   persist();say("Rozwiązano konflikt dla "+c.key+". Synchronizuję pozostałe notatki…");
  }catch(e){say("Nie udało się rozwiązać konfliktu: "+(e?.message||e));busy=false;return;}
- busy=false;await sync(true);
+ busy=false;await sync();
 }
-async function sync(manual=false){
+async function sync(){
  if(busy||!running)return;
  if(!navigator.onLine){say("Brak internetu — notatki pozostają lokalnie.");return;}
- busy=true;lastAttempt=Date.now();pending=false;
- const changedKeys=[];
+ busy=true;
  try{
   await setup();const user=auth.currentUser;
-  if(!user){retryAt=Date.now()+120000;say("Zaloguj się na to samo konto Google na obu urządzeniach.");return;}
+  if(!user){say("Zaloguj się na to samo konto Google na obu urządzeniach.");return;}
   window.beeV9.account(user.uid);window.beeV9.check();const col=fs.collection(db,"users",user.uid,"syncKeys");
-  let cloud;
-  if(!manual){listen(user);if(liveCloud===null){say("Oczekiwanie na aktualne dane Firebase…");return;}cloud=new Map(liveCloud);}
-  else {
   await fs.getDocFromServer(fs.doc(col,"_connection_probe"));
   // Stronicowanie: nie pomijaj notatek, gdy w kolekcji jest ponad 1000 rekordów.
-  cloud=new Map();let cursor=null;
+  const cloud=new Map();let cursor=null;
   for(let page=0;page<30;page++){
    let q=fs.query(col,fs.orderBy(fs.documentId()),fs.limit(400));
    if(cursor)q=fs.query(col,fs.orderBy(fs.documentId()),fs.startAfter(cursor),fs.limit(400));
@@ -7351,69 +7299,52 @@ async function sync(manual=false){
    if(snap.size<400)break;cursor=snap.docs[snap.docs.length-1];
    if(page===29)throw Error("Zbyt wiele dokumentów do pełnego odczytu — synchronizacja przerwana bez zmian.");
   }
-  }
-  const local=capture();lastLocal=JSON.stringify(local);let uploaded=0,downloaded=0,unchanged=0;conflicts=[];
+  const local=capture();let uploaded=0,downloaded=0,unchanged=0;const changedKeys=[];conflicts=[];
   for(const k of new Set([...Object.keys(local),...cloud.keys()])){
    const lv=own(local,k)?local[k]:null,rv=cloud.has(k)?cloud.get(k):null;
    const hasBase=own(baseline,k),bv=hasBase?baseline[k]:null;
    if(lv===rv){if(lv!==null)baseline[k]=lv;unchanged++;continue;}
    if(lv===null&&rv!==null){
     if(hasBase){conflicts.push({key:k,local:lv,remote:rv});continue;}
-    if(localStorage.getItem(k)!==lv){conflicts.push({key:k,local:localStorage.getItem(k),remote:rv});continue;}
     localStorage.setItem(k,rv);baseline[k]=rv;changedKeys.push(k);downloaded++;continue;
    }
    if(lv!==null&&rv===null){
     if(hasBase&&bv!==lv){conflicts.push({key:k,local:lv,remote:rv});continue;}
     const ref=fs.doc(col,"k_"+await digest(k));
-    try{await fs.runTransaction(db,async tx=>{const snap=await tx.get(ref);if(snap.exists())throw Error("CONFLICT");tx.set(ref,{key:k,value:lv,updatedAt:fs.serverTimestamp()});});baseline[k]=lv;uploaded++;if(liveCloud)liveCloud.set(k,lv);}
+    try{await fs.runTransaction(db,async tx=>{const snap=await tx.get(ref);if(snap.exists())throw Error("CONFLICT");tx.set(ref,{key:k,value:lv,updatedAt:fs.serverTimestamp()});});baseline[k]=lv;uploaded++;}
     catch(e){if(e.message==="CONFLICT")conflicts.push({key:k,local:lv,remote:rv});else throw e;}
     continue;
    }
    if(lv!==null&&rv!==null){
     if(!hasBase){conflicts.push({key:k,local:lv,remote:rv});continue;}
-    if(lv===bv){if(localStorage.getItem(k)!==lv){conflicts.push({key:k,local:localStorage.getItem(k),remote:rv});continue;}
-    localStorage.setItem(k,rv);baseline[k]=rv;changedKeys.push(k);downloaded++;continue;}
+    if(lv===bv){localStorage.setItem(k,rv);baseline[k]=rv;changedKeys.push(k);downloaded++;continue;}
     if(rv!==bv){conflicts.push({key:k,local:lv,remote:rv});continue;}
     const ref=fs.doc(col,"k_"+await digest(k));
-    try{await fs.runTransaction(db,async tx=>{const snap=await tx.get(ref);if(!snap.exists()||snap.data().value!==bv)throw Error("CONFLICT");tx.set(ref,{key:k,value:lv,updatedAt:fs.serverTimestamp()});});baseline[k]=lv;uploaded++;if(liveCloud)liveCloud.set(k,lv);}
+    try{await fs.runTransaction(db,async tx=>{const snap=await tx.get(ref);if(!snap.exists()||snap.data().value!==bv)throw Error("CONFLICT");tx.set(ref,{key:k,value:lv,updatedAt:fs.serverTimestamp()});});baseline[k]=lv;uploaded++;}
     catch(e){if(e.message==="CONFLICT")conflicts.push({key:k,local:lv,remote:rv});else throw e;}
    }
   }
   persist();displayConflicts();
-  
-  const refreshed=refreshNotes(changedKeys);changedKeys.length=0;
+  if(changedKeys.length)document.dispatchEvent(new CustomEvent("bee:calendar-notes-updated",{detail:{keys:changedKeys}}));
   say("Firebase: połączono. Konto: "+(user.email||user.uid)+" | "+new Date().toLocaleTimeString("pl-PL")+
    "\nNotatki — wysłano: "+uploaded+" | pobrano: "+downloaded+" | zgodne: "+unchanged+" | konflikty: "+conflicts.length+
    (conflicts.length?"\n⚠️ Poniżej wybierz właściwą wersję każdej konfliktowej notatki. Powtarzanie synchronizacji nie rozwiązuje konfliktów.":"")+
-   (downloaded?(refreshed?"\nPobrane notatki zapisano i zaktualizowano kalendarz.":"\nNotatki zapisano lokalnie, ale aktualizacja widoku nie powiodła się."):""));
- }catch(e){retryAt=Date.now()+120000;pending=true;say("Synchronizacja wstrzymana: "+(e?.code||"")+" "+(e?.message||e)+"\nNotatki lokalne nie zostały usunięte.");}
- finally{if(changedKeys.length)refreshNotes(changedKeys);busy=false;}
+   (downloaded?"\nOdśwież stronę, aby zobaczyć pobrane notatki w kalendarzu.":""));
+ }catch(e){say("Synchronizacja wstrzymana: "+(e?.code||"")+" "+(e?.message||e)+"\nNotatki lokalne nie zostały usunięte.");}
+ finally{busy=false;}
 }
-// Nasłuch serwera + lokalne wykrywanie zmian, bez cyklicznego pobierania kolekcji.
-function autoTick(){
- if(!running||localStorage.getItem(FLAG)!=="1"||window.beeExitPaused||document.hidden||!navigator.onLine){if(unsubscribe)stopLive();return;}
- if(busy||Date.now()<retryAt)return;
- if(auth&&liveUid&&auth.currentUser?.uid!==liveUid)stopLive();
- try{window.beeV9.budget();}catch(e){stopLive();say(e.message);return;}
- if(!unsubscribe||(liveCloud!==null&&(pending||JSON.stringify(capture())!==lastLocal)))void sync();
-}
-function arm(){if(timer!==null)clearInterval(timer);timer=setInterval(autoTick,2000);}
 async function start(){
  try{await setup();if(!auth.currentUser){say("Najpierw zaloguj się przez Google w panelu Firebase.");return;}
- if(localStorage.getItem(FLAG)!=="1"&&!confirm("Włączyć synchronizację notatek? Zachowaj kopie JSON obu urządzeń."))return;
- localStorage.setItem(FLAG,"1");running=true;retryAt=0;arm();autoTick();
+ if(!localStorage.getItem(FLAG)&&!confirm("Włączyć synchronizację notatek? Zachowaj kopie JSON obu urządzeń."))return;
+ localStorage.setItem(FLAG,"1");running=true;if(timer)clearInterval(timer);timer=setInterval(()=>window.beeV9.auto("notes",sync),120000);await sync();
  }catch(e){say("Błąd inicjalizacji Firebase: "+(e?.message||e));}
 }
-window.beeExitModules.notes={busy:()=>busy,run:()=>running?sync(true):Promise.resolve()};
+window.beeExitModules.notes={busy:()=>busy,run:()=>running?sync():Promise.resolve()};
 $("bee-live-enable").addEventListener("click",start);
-$("bee-live-disable").addEventListener("click",()=>{running=false;stopLive();if(timer!==null)clearInterval(timer);timer=null;localStorage.removeItem(FLAG);say("Synchronizacja wyłączona. Notatki pozostają na urządzeniu.");});
-$("bee-live-check").addEventListener("click",()=>running?sync(true):start());
-window.addEventListener("online",autoTick);
-window.addEventListener("offline",autoTick);
-document.addEventListener("visibilitychange",autoTick);
-window.addEventListener("pageshow",autoTick);
-say("LIVE SYNC: oczekiwanie na zalogowanie Google.");
-if(localStorage.getItem(FLAG)==="1"){running=true;arm();autoTick();}
+$("bee-live-disable").addEventListener("click",()=>{running=false;if(timer)clearInterval(timer);timer=null;localStorage.removeItem(FLAG);say("Synchronizacja wyłączona. Notatki pozostają na urządzeniu.");});
+$("bee-live-check").addEventListener("click",()=>running?sync():start());
+say("Synchronizacja notatek: oczekiwanie na zalogowanie Google.");
+if(localStorage.getItem(FLAG)==="1")setup().then(()=>{running=true;timer=setInterval(()=>window.beeV9.auto("notes",sync),120000);sync();}).catch(e=>say("Nie można uruchomić: "+(e?.message||e)));
 })();
 </script>
 <script type="module" id="bee-hive-cloud-engine">
@@ -7796,7 +7727,7 @@ const enabled=()=>localStorage.getItem('bee-task-auto-v8')==='1';const label=()=
 })();
 </script>
 
-<details style="margin:12px;padding:10px;border:1px solid #d9bd63;border-radius:8px"><summary>V9 OPTIMAL — diagnostyka synchronizacji</summary><p id="bee-v9-stats"></p><p id="bee-v9-storage"></p><p>Pozostałe moduły: automatyczne sprawdzanie co 120 sekund. Notatki: LIVE SYNC w aktywnej aplikacji. Limity lokalne nie obejmują innych urządzeń ani wszystkich operacji Firebase.</p></details><style>@media(max-width:520px){#bee-mobile-bar.bee-bar-expanded{max-height:65vh!important;overflow-y:auto!important}} @media(min-width:521px){#bee-mobile-bar.bee-bar-expanded{max-height:80vh!important;overflow-y:auto!important}}</style>
+<details style="margin:12px;padding:10px;border:1px solid #d9bd63;border-radius:8px"><summary>V9 OPTIMAL — diagnostyka synchronizacji</summary><p id="bee-v9-stats"></p><p id="bee-v9-storage"></p><p>Automatyczne sprawdzanie co 120 sekund w aktywnej aplikacji. Limity lokalne nie obejmują innych urządzeń ani wszystkich operacji Firebase.</p></details><style>@media(max-width:520px){#bee-mobile-bar.bee-bar-expanded{max-height:65vh!important;overflow-y:auto!important}} @media(min-width:521px){#bee-mobile-bar.bee-bar-expanded{max-height:80vh!important;overflow-y:auto!important}}</style>
 <script>
 (function(){
  const colors=[['Niebieski','#2474c6'],['Biały','#ffffff'],['Żółty','#f4cf24'],['Czerwony','#d73535'],['Zielony','#36934b']];
