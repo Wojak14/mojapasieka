@@ -7209,7 +7209,7 @@ if ("serviceWorker" in navigator) {
 
 <section id="bee-live-sync" style="margin:18px 5px;padding:14px;background:#fffdf5;border:1px solid #d9bd63;border-radius:12px;max-width:1100px">
 <h2>☁️ Synchronizacja notatek kalendarza — Android ↔ Windows</h2>
-<p>Zaloguj się na obu urządzeniach na to samo konto Google. Synchronizacja notatek tekstowych działa co 8 sekund. Wcześniejsze różniące się wpisy są chronione i wyświetlane poniżej do ręcznego rozstrzygnięcia. Karty uli i nagrania głosowe nie są tutaj zmieniane.</p>
+<p>Zaloguj się na obu urządzeniach na to samo konto Google. Synchronizacja notatek tekstowych: LIVE SYNC — nasłuch zmian Firebase w aktywnej aplikacji. Wcześniejsze różniące się wpisy są chronione i wyświetlane poniżej do ręcznego rozstrzygnięcia. Karty uli i nagrania głosowe nie są tutaj zmieniane.</p>
 <button id="bee-live-enable" type="button" style="padding:10px;background:#fbc02d;border:0;border-radius:8px;font-weight:bold">Włącz synchronizację notatek</button>
 <button id="bee-live-disable" type="button" style="padding:10px;margin-left:5px">Wyłącz</button>
 <button id="bee-live-check" type="button" style="padding:10px;margin-left:5px">Synchronizuj teraz</button>
@@ -7238,7 +7238,7 @@ window.beeV9=(()=>{
  function check(){budget();add('checks',1);}
  function render(){const e=document.getElementById('bee-v9-stats');if(e){const v=stats();e.textContent=`Dzisiaj na tym urządzeniu: odczyty ${v.reads}/20000 | próby zapisów ${v.writes}/8000 | próby usunięć ${v.deletes}/8000 | cykle ${v.checks}. Szacunek, nie licznik rozliczeniowy Firebase.`;}}
  async function storage(){const e=document.getElementById('bee-v9-storage');if(!e)return;let n=0;for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);n+=2*(k.length+(localStorage.getItem(k)||'').length);}let msg='localStorage: około '+Math.round(n/1024)+' KiB.'+(n>3500000?' UWAGA: wykonaj kopię danych.':'');try{const x=await navigator.storage.estimate();if(x.quota){msg+=' Pamięć witryny: '+Math.round(x.usage/x.quota*100)+'%.';if(x.usage/x.quota>.8)msg+=' UWAGA: mało miejsca.';}}catch(e){}e.textContent=msg;}
- window.addEventListener('load',()=>{render();storage();setInterval(storage,120000);});return {account,sdk,auto,check,storage};
+ window.addEventListener('load',()=>{render();storage();setInterval(storage,120000);});return {account,sdk,auto,check,storage,budget,add};
 })();
 </script><script type="module" id="bee-live-sync-engine">
 (async()=>{
@@ -7258,6 +7258,21 @@ const digest=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-
 const baseline={};try{const old=JSON.parse(localStorage.getItem(BASE)||"{}");for(const [k,v] of Object.entries(old))if(noteKey(k)&&typeof v==="string")baseline[k]=v;}catch(_){}
 const persist=()=>{let stored={};try{stored=JSON.parse(localStorage.getItem(BASE)||"{}");}catch(_){}Object.assign(stored,baseline);localStorage.setItem(BASE,JSON.stringify(stored));};
 let db,auth,fs,busy=false,running=false,timer=null,conflicts=[],lastAttempt=0;
+let unsubscribe=null, liveCloud=null, liveUid=null, pending=false, retryAt=0, lastLocal="", listenerGeneration=0;
+function stopLive(){listenerGeneration++;if(unsubscribe)unsubscribe();unsubscribe=null;liveCloud=null;liveUid=null;}
+function queueSync(){pending=true;}
+function listen(user){
+ if(unsubscribe&&liveUid===user.uid)return;
+ stopLive();window.beeV9.account(user.uid);window.beeV9.budget();liveUid=user.uid;const generation=listenerGeneration;
+ unsubscribe=fs.onSnapshot(fs.collection(db,"users",user.uid,"syncKeys"),{includeMetadataChanges:true},snap=>{
+ if(generation!==listenerGeneration||!running||auth.currentUser?.uid!==user.uid)return;
+ if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
+ try{window.beeV9.add("reads",Math.max(1,liveCloud===null?snap.size:snap.docChanges().length));window.beeV9.budget();
+ const next=new Map();snap.forEach(d=>{const v=d.data();if(typeof v.key==="string"&&noteKey(v.key)&&typeof v.value==="string")next.set(v.key,v.value);});
+ liveCloud=next;queueSync();
+ }catch(e){stopLive();retryAt=Date.now()+120000;say(e.message);}
+ },e=>{if(generation!==listenerGeneration)return;stopLive();retryAt=Date.now()+120000;say("Nasłuch Firebase: "+e.message);});
+}
 const section=document.createElement("div");section.id="bee-note-conflicts";section.style.cssText="margin-top:12px;max-height:400px;overflow:auto";panel.append(section);
 async function setup(){
  if(db){await auth.authStateReady();return;}
@@ -7311,20 +7326,23 @@ async function resolve(c,mode){
   }
   persist();say("Rozwiązano konflikt dla "+c.key+". Synchronizuję pozostałe notatki…");
  }catch(e){say("Nie udało się rozwiązać konfliktu: "+(e?.message||e));busy=false;return;}
- busy=false;await sync();
+ busy=false;await sync(true);
 }
-async function sync(){
+async function sync(manual=false){
  if(busy||!running)return;
  if(!navigator.onLine){say("Brak internetu — notatki pozostają lokalnie.");return;}
- busy=true;lastAttempt=Date.now();
+ busy=true;lastAttempt=Date.now();pending=false;
  const changedKeys=[];
  try{
   await setup();const user=auth.currentUser;
-  if(!user){say("Zaloguj się na to samo konto Google na obu urządzeniach.");return;}
+  if(!user){retryAt=Date.now()+120000;say("Zaloguj się na to samo konto Google na obu urządzeniach.");return;}
   window.beeV9.account(user.uid);window.beeV9.check();const col=fs.collection(db,"users",user.uid,"syncKeys");
+  let cloud;
+  if(!manual){listen(user);if(liveCloud===null){say("Oczekiwanie na aktualne dane Firebase…");return;}cloud=new Map(liveCloud);}
+  else {
   await fs.getDocFromServer(fs.doc(col,"_connection_probe"));
   // Stronicowanie: nie pomijaj notatek, gdy w kolekcji jest ponad 1000 rekordów.
-  const cloud=new Map();let cursor=null;
+  cloud=new Map();let cursor=null;
   for(let page=0;page<30;page++){
    let q=fs.query(col,fs.orderBy(fs.documentId()),fs.limit(400));
    if(cursor)q=fs.query(col,fs.orderBy(fs.documentId()),fs.startAfter(cursor),fs.limit(400));
@@ -7333,7 +7351,8 @@ async function sync(){
    if(snap.size<400)break;cursor=snap.docs[snap.docs.length-1];
    if(page===29)throw Error("Zbyt wiele dokumentów do pełnego odczytu — synchronizacja przerwana bez zmian.");
   }
-  const local=capture();let uploaded=0,downloaded=0,unchanged=0;conflicts=[];
+  }
+  const local=capture();lastLocal=JSON.stringify(local);let uploaded=0,downloaded=0,unchanged=0;conflicts=[];
   for(const k of new Set([...Object.keys(local),...cloud.keys()])){
    const lv=own(local,k)?local[k]:null,rv=cloud.has(k)?cloud.get(k):null;
    const hasBase=own(baseline,k),bv=hasBase?baseline[k]:null;
@@ -7346,7 +7365,7 @@ async function sync(){
    if(lv!==null&&rv===null){
     if(hasBase&&bv!==lv){conflicts.push({key:k,local:lv,remote:rv});continue;}
     const ref=fs.doc(col,"k_"+await digest(k));
-    try{await fs.runTransaction(db,async tx=>{const snap=await tx.get(ref);if(snap.exists())throw Error("CONFLICT");tx.set(ref,{key:k,value:lv,updatedAt:fs.serverTimestamp()});});baseline[k]=lv;uploaded++;}
+    try{await fs.runTransaction(db,async tx=>{const snap=await tx.get(ref);if(snap.exists())throw Error("CONFLICT");tx.set(ref,{key:k,value:lv,updatedAt:fs.serverTimestamp()});});baseline[k]=lv;uploaded++;if(liveCloud)liveCloud.set(k,lv);}
     catch(e){if(e.message==="CONFLICT")conflicts.push({key:k,local:lv,remote:rv});else throw e;}
     continue;
    }
@@ -7356,45 +7375,45 @@ async function sync(){
     localStorage.setItem(k,rv);baseline[k]=rv;changedKeys.push(k);downloaded++;continue;}
     if(rv!==bv){conflicts.push({key:k,local:lv,remote:rv});continue;}
     const ref=fs.doc(col,"k_"+await digest(k));
-    try{await fs.runTransaction(db,async tx=>{const snap=await tx.get(ref);if(!snap.exists()||snap.data().value!==bv)throw Error("CONFLICT");tx.set(ref,{key:k,value:lv,updatedAt:fs.serverTimestamp()});});baseline[k]=lv;uploaded++;}
+    try{await fs.runTransaction(db,async tx=>{const snap=await tx.get(ref);if(!snap.exists()||snap.data().value!==bv)throw Error("CONFLICT");tx.set(ref,{key:k,value:lv,updatedAt:fs.serverTimestamp()});});baseline[k]=lv;uploaded++;if(liveCloud)liveCloud.set(k,lv);}
     catch(e){if(e.message==="CONFLICT")conflicts.push({key:k,local:lv,remote:rv});else throw e;}
    }
   }
   persist();displayConflicts();
+  
   const refreshed=refreshNotes(changedKeys);changedKeys.length=0;
   say("Firebase: połączono. Konto: "+(user.email||user.uid)+" | "+new Date().toLocaleTimeString("pl-PL")+
    "\nNotatki — wysłano: "+uploaded+" | pobrano: "+downloaded+" | zgodne: "+unchanged+" | konflikty: "+conflicts.length+
    (conflicts.length?"\n⚠️ Poniżej wybierz właściwą wersję każdej konfliktowej notatki. Powtarzanie synchronizacji nie rozwiązuje konfliktów.":"")+
    (downloaded?(refreshed?"\nPobrane notatki zapisano i zaktualizowano kalendarz.":"\nNotatki zapisano lokalnie, ale aktualizacja widoku nie powiodła się."):""));
- }catch(e){say("Synchronizacja wstrzymana: "+(e?.code||"")+" "+(e?.message||e)+"\nNotatki lokalne nie zostały usunięte.");}
+ }catch(e){retryAt=Date.now()+120000;pending=true;say("Synchronizacja wstrzymana: "+(e?.code||"")+" "+(e?.message||e)+"\nNotatki lokalne nie zostały usunięte.");}
  finally{if(changedKeys.length)refreshNotes(changedKeys);busy=false;}
 }
-// Jeden zegar dla notatek; sprawdzanie lokalne nie wykonuje odczytów Firebase.
+// Nasłuch serwera + lokalne wykrywanie zmian, bez cyklicznego pobierania kolekcji.
 function autoTick(){
- if(!running||localStorage.getItem(FLAG)!=="1"||busy||window.beeExitPaused||document.hidden||!navigator.onLine)return;
- if(Date.now()-lastAttempt<120000)return;
- void sync();
+ if(!running||localStorage.getItem(FLAG)!=="1"||window.beeExitPaused||document.hidden||!navigator.onLine){if(unsubscribe)stopLive();return;}
+ if(busy||Date.now()<retryAt)return;
+ if(auth&&liveUid&&auth.currentUser?.uid!==liveUid)stopLive();
+ try{window.beeV9.budget();}catch(e){stopLive();say(e.message);return;}
+ if(!unsubscribe||(liveCloud!==null&&(pending||JSON.stringify(capture())!==lastLocal)))void sync();
 }
-function arm(){
- if(timer!==null)clearInterval(timer);
- timer=setInterval(autoTick,5000);
-}
+function arm(){if(timer!==null)clearInterval(timer);timer=setInterval(autoTick,2000);}
 async function start(){
  try{await setup();if(!auth.currentUser){say("Najpierw zaloguj się przez Google w panelu Firebase.");return;}
  if(localStorage.getItem(FLAG)!=="1"&&!confirm("Włączyć synchronizację notatek? Zachowaj kopie JSON obu urządzeń."))return;
- localStorage.setItem(FLAG,"1");running=true;arm();await sync();
+ localStorage.setItem(FLAG,"1");running=true;retryAt=0;arm();autoTick();
  }catch(e){say("Błąd inicjalizacji Firebase: "+(e?.message||e));}
 }
-window.beeExitModules.notes={busy:()=>busy,run:()=>running?sync():Promise.resolve()};
+window.beeExitModules.notes={busy:()=>busy,run:()=>running?sync(true):Promise.resolve()};
 $("bee-live-enable").addEventListener("click",start);
-$("bee-live-disable").addEventListener("click",()=>{running=false;if(timer!==null)clearInterval(timer);timer=null;localStorage.removeItem(FLAG);say("Synchronizacja wyłączona. Notatki pozostają na urządzeniu.");});
-$("bee-live-check").addEventListener("click",()=>running?sync():start());
+$("bee-live-disable").addEventListener("click",()=>{running=false;stopLive();if(timer!==null)clearInterval(timer);timer=null;localStorage.removeItem(FLAG);say("Synchronizacja wyłączona. Notatki pozostają na urządzeniu.");});
+$("bee-live-check").addEventListener("click",()=>running?sync(true):start());
 window.addEventListener("online",autoTick);
+window.addEventListener("offline",autoTick);
 document.addEventListener("visibilitychange",autoTick);
 window.addEventListener("pageshow",autoTick);
-say("Synchronizacja notatek: oczekiwanie na zalogowanie Google.");
+say("LIVE SYNC: oczekiwanie na zalogowanie Google.");
 if(localStorage.getItem(FLAG)==="1"){running=true;arm();autoTick();}
-
 })();
 </script>
 <script type="module" id="bee-hive-cloud-engine">
@@ -7777,7 +7796,7 @@ const enabled=()=>localStorage.getItem('bee-task-auto-v8')==='1';const label=()=
 })();
 </script>
 
-<details style="margin:12px;padding:10px;border:1px solid #d9bd63;border-radius:8px"><summary>V9 OPTIMAL — diagnostyka synchronizacji</summary><p id="bee-v9-stats"></p><p id="bee-v9-storage"></p><p>Automatyczne sprawdzanie co 120 sekund w aktywnej aplikacji. Limity lokalne nie obejmują innych urządzeń ani wszystkich operacji Firebase.</p></details><style>@media(max-width:520px){#bee-mobile-bar.bee-bar-expanded{max-height:65vh!important;overflow-y:auto!important}} @media(min-width:521px){#bee-mobile-bar.bee-bar-expanded{max-height:80vh!important;overflow-y:auto!important}}</style>
+<details style="margin:12px;padding:10px;border:1px solid #d9bd63;border-radius:8px"><summary>V9 OPTIMAL — diagnostyka synchronizacji</summary><p id="bee-v9-stats"></p><p id="bee-v9-storage"></p><p>Pozostałe moduły: automatyczne sprawdzanie co 120 sekund. Notatki: LIVE SYNC w aktywnej aplikacji. Limity lokalne nie obejmują innych urządzeń ani wszystkich operacji Firebase.</p></details><style>@media(max-width:520px){#bee-mobile-bar.bee-bar-expanded{max-height:65vh!important;overflow-y:auto!important}} @media(min-width:521px){#bee-mobile-bar.bee-bar-expanded{max-height:80vh!important;overflow-y:auto!important}}</style>
 <script>
 (function(){
  const colors=[['Niebieski','#2474c6'],['Biały','#ffffff'],['Żółty','#f4cf24'],['Czerwony','#d73535'],['Zielony','#36934b']];
