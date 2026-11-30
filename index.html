@@ -2822,7 +2822,7 @@ let gpsAutoSaveInterval = null;
 // 📏 AUTO SCALE TEKSTU
 // =========================
 function autoScaleCalendarText(){
-
+  return beeKeepCalendarPosition(() => {
   document.querySelectorAll("td").forEach(td => {
 
     const content = td.querySelector(".day-content");
@@ -2837,6 +2837,7 @@ function autoScaleCalendarText(){
       size--;
       content.style.fontSize = size + "px";
     }
+  });
   });
 }
 
@@ -3361,7 +3362,26 @@ function beeNoteIcons(note) {
   return [...new Set(icons)];
 }
 
+// V9.7: preserve the visible calendar position during synchronous layout updates.
+function beeKeepCalendarPosition(action) {
+  const root = document.scrollingElement || document.documentElement;
+  const field = currentMonth && getMonthlyTextarea(currentMonth);
+  const cell = document.querySelector('.calendar-scroll td.bee-selected-note-day');
+  const visible = el => { if (!el || !el.isConnected) return false; const r=el.getBoundingClientRect(); return r.bottom>0 && r.top<window.innerHeight; };
+  const anchor = visible(field) ? field : visible(cell) ? cell : null;
+  const top = anchor ? anchor.getBoundingClientRect().top : 0;
+  const x = root.scrollLeft, y = root.scrollTop;
+  try { return action(); }
+  finally {
+    if (anchor && anchor.isConnected) {
+      const delta = anchor.getBoundingClientRect().top-top;
+      if (Math.abs(delta)>0.5) root.scrollTop += delta;
+      if (root.scrollLeft!==x) root.scrollLeft=x;
+    } else if (root.scrollTop!==y) { root.scrollTop=y; root.scrollLeft=x; }
+  }
+}
 function updateMarkers() {
+  return beeKeepCalendarPosition(() => {
   document.querySelectorAll("td .day-number").forEach(span => {
     const td = span.closest("td");
     if (!td) return;
@@ -3377,7 +3397,7 @@ function updateMarkers() {
     const key = `${day}.${month}.${calendarYear}`;
 
     const oldMarker = td.querySelector(".note-marker");
-    if (oldMarker) oldMarker.remove();
+
 
     const noteData = readNoteForDate(key);
     const hasTextNote = !!(noteData && noteData.trim() !== "");
@@ -3387,16 +3407,20 @@ function updateMarkers() {
       td.classList.add("has-note");
       if (hasTextNote) applySmartColorsAndAlerts(td, noteData);
 
-      const marker = document.createElement("span");
+      const marker = oldMarker || document.createElement("span");
       marker.className = "note-marker";
       const icons = beeNoteIcons(noteData);
       if (hasTextNote && icons.length === 0) icons.push("📒");
       if (hasVoice) icons.push("🎙️");
-      marker.textContent = icons.join(" ");
-      span.after(marker);
+      const nextIcons = icons.join(" ");
+      if (marker.textContent !== nextIcons) marker.textContent = nextIcons;
+      if (!oldMarker) span.after(marker);
+    } else if (oldMarker) {
+      oldMarker.remove();
     }
   });
   beeMarkTodayPermanently();
+  });
 }
 
 // Firebase: odśwież widoczne notatki i ikony bez przeładowania strony.
@@ -4031,9 +4055,11 @@ function loadWeather5Days() {
     const locationBox = document.getElementById("location-box");
 
     const showError = (message) => {
+      beeKeepCalendarPosition(() => {
       if (weatherBox) weatherBox.innerHTML = "⚠️ Nie udało się pobrać pogody: " + message;
       if (forecastBox) forecastBox.innerHTML = "";
       if (beeBox) beeBox.textContent = "Sprawdź połączenie internetowe i lokalizację pasieki.";
+      });
       resolve(null);
     };
 
@@ -4062,8 +4088,6 @@ function loadWeather5Days() {
 
         let loc = {};
         try { loc = await getLocationData(lat, lon); } catch (_) {}
-        renderLocation(lat, lon, loc);
-
         const current = data.current;
         const daily = data.daily;
         const temp = Number(current.temperature_2m);
@@ -4075,6 +4099,8 @@ function loadWeather5Days() {
         const beeStatus = (temp >= 15 && wind < 20) ? "🐝 IDEALNE" : (temp >= 12 ? "🐝 ŚREDNIE" : "❄ SŁABE");
         const color = beeStatus.includes("IDEALNE") ? "green" : beeStatus.includes("ŚREDNIE") ? "orange" : "red";
 
+        beeKeepCalendarPosition(() => {
+        renderLocation(lat, lon, loc);
         if (weatherBox) {
           weatherBox.innerHTML = `<b>🌡 Teraz:</b><br>Temp: ${temp}°C<br>💨 Wiatr: ${wind} km/h<br>🌧 Opady teraz: ${current.precipitation ?? 0} mm<br><b>Dzisiaj:</b> ${todayMin}–${todayMax}°C, maks. wiatr ${todayWind} km/h, szansa opadów ${todayRain ?? "brak danych"}%<br><span style="color:${color};font-weight:bold">${beeStatus}</span>`;
         }
@@ -4111,6 +4137,7 @@ function loadWeather5Days() {
           }
         }
 
+        });
         resolve({ beeStatus, today: { wind: todayWind, rain: todayRain, temp }, forecast: daily });
       } catch (error) {
         console.error("Błąd pobierania pogody pasieki:", error);
@@ -4256,7 +4283,7 @@ function generateBeeForecast(days){
   // --- ASYSTENT PSZCZELARZA + NADCHODZĄCE PRACE ---
   async function loadWeatherAndAssist(){
     const weatherData = await loadWeather5Days();
-    updateSmartAssistant(weatherData);
+    beeKeepCalendarPosition(() => updateSmartAssistant(weatherData));
   }
 
  function updateSmartAssistant(weatherData){
