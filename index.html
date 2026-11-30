@@ -2446,7 +2446,7 @@ font-weight:bold;
 
 
 <section id="bee-stage6-panel" aria-label="Magazyn i funkcje mobilne">
-  <h2>📦 Magazyn pasieczny i funkcje mobilne</h2>
+  <h2>📦 Magazyn pasieczny i funkcje mobilne</h2><p>Wspólny magazyn wszystkich pasiek — stan pasieki 1. Dawne operacje innych pasiek: archiwum.</p>
   <p style="color:#666">Stan magazynu i rejestr zużycia są zapisywane osobno dla każdej pasieki. Usunięcie pozycji magazynowej nie zmienia kart uli, notatek ani historii rodzin.</p>
   <div class="s6-stats" id="s6-stats"><div class="s6-stat">Pozycje<strong>0</strong></div><div class="s6-stat">Niski stan<strong>0</strong></div><div class="s6-stat">Łączna ilość<strong>0</strong></div></div>
   <h3>➕ Dodaj pozycję do magazynu</h3>
@@ -2744,6 +2744,17 @@ let currentMonth = null;
 // Rok kalendarza aktualizuje się automatycznie według daty urządzenia.
 const calendarYear = new Date().getFullYear();
 
+function initCalendarArchive(){
+ const heading=document.querySelector('body > h2'); if(!heading)return;
+ const panel=document.createElement('section'); panel.style.cssText='padding:10px;margin:8px 0;background:#fff8e1;border:1px solid #d9bd63;border-radius:8px';
+ panel.innerHTML='<button type="button" id="bee-archive-open">📅 Archiwum kalendarza</button><div id="bee-archive-content" hidden><p>Podgląd poprzednich lat — bez edycji danych.</p><label>Rok: <select id="bee-archive-year"></select></label> <label>Miesiąc: <select id="bee-archive-month"></select></label><div id="bee-archive-grid"></div><div id="bee-archive-note" style="white-space:pre-wrap;overflow-wrap:anywhere"></div><button type="button" id="bee-archive-close">Powrót do bieżącego roku</button></div>';
+ heading.after(panel); const q=id=>panel.querySelector('#bee-archive-'+id), content=q('content'), year=q('year'), month=q('month'), grid=q('grid'), note=q('note'); let url=null, generation=0;
+ function clear(){generation++;if(url){URL.revokeObjectURL(url);url=null;}note.replaceChildren();}
+ function render(){clear();grid.replaceChildren();if(!currentApiary){grid.textContent='Wybierz pasiekę.';return;}if(!year.value){grid.textContent='Brak poprzednich lat.';return;}const y=Number(year.value),m=Number(month.value);const table=document.createElement('table');table.style.cssText='width:100%;min-width:0;table-layout:fixed';const row=table.insertRow();for(const d of ['PON','WT','ŚR','CZW','PT','SOB','ND']){const th=document.createElement('th');th.textContent=d;row.append(th);}let r;const offset=(new Date(y,m-1,1).getDay()+6)%7;const days=new Date(y,m,0).getDate();for(let i=0;i<Math.ceil((offset+days)/7)*7;i++){if(i%7===0)r=table.insertRow();const td=r.insertCell();td.style.cssText='min-width:0;height:54px;aspect-ratio:auto;overflow-wrap:anywhere';const d=i-offset+1;if(d<1||d>days)continue;const key=`${String(d).padStart(2,'0')}.${String(m).padStart(2,'0')}.${y}`;const text=localStorage.getItem(getApiaryKey(key))||'';const voice=hasVoiceNoteMarker(key);const icons=beeNoteIcons(text);if(text.trim()&&!icons.length)icons.push('📒');if(voice)icons.push('🎙️');const b=document.createElement('button');b.type='button';b.style.cssText='width:100%;min-height:48px;border:0;background:transparent;white-space:normal';b.textContent=d+(icons.length?' '+icons.join(' '):'');if(text.trim()||voice)td.classList.add('has-note');td.append(b);b.onclick=async()=>{clear();const token=generation;note.textContent=key+' — '+currentApiary.name+'\n'+(text||'Brak notatki tekstowej.');try{const blob=await getVoiceBlob(key);if(token!==generation)return;if(blob&&blob.size){url=URL.createObjectURL(blob);const audio=document.createElement('audio');audio.controls=true;audio.src=url;audio.style.maxWidth='100%';note.append(document.createElement('br'),audio);}}catch(e){if(token===generation)note.append('\nNie udało się odczytać nagrania.');}};}grid.append(table);}
+ for(let m=1;m<=12;m++){const o=document.createElement('option');o.value=m;o.textContent=new Date(2026,m-1,1).toLocaleString('pl',{month:'long'});month.append(o);}month.value='1';
+ q('open').onclick=()=>{if(!content.hidden){close();return;}year.replaceChildren();for(let y=calendarYear-1;y>=2026;y--){const o=document.createElement('option');o.value=y;o.textContent=y;year.append(o);}content.hidden=false;render();};function close(){clear();content.hidden=true;}q('close').onclick=close;year.onchange=month.onchange=render;document.addEventListener('bee:calendar-notes-updated',()=>{if(!content.hidden)render();});window.beeCloseCalendarArchive=close;
+}
+
 function syncCalendarYear() {
   // Zmień układ dni tylko wtedy, gdy bieżący rok różni się od roku bazowego.
   if (calendarYear !== 2026) {
@@ -2811,7 +2822,7 @@ let gpsAutoSaveInterval = null;
 // 📏 AUTO SCALE TEKSTU
 // =========================
 function autoScaleCalendarText(){
-
+  return beeKeepCalendarPosition(() => {
   document.querySelectorAll("td").forEach(td => {
 
     const content = td.querySelector(".day-content");
@@ -2826,6 +2837,7 @@ function autoScaleCalendarText(){
       size--;
       content.style.fontSize = size + "px";
     }
+  });
   });
 }
 
@@ -3350,7 +3362,26 @@ function beeNoteIcons(note) {
   return [...new Set(icons)];
 }
 
+// V9.7: preserve the visible calendar position during synchronous layout updates.
+function beeKeepCalendarPosition(action) {
+  const root = document.scrollingElement || document.documentElement;
+  const field = currentMonth && getMonthlyTextarea(currentMonth);
+  const cell = document.querySelector('.calendar-scroll td.bee-selected-note-day');
+  const visible = el => { if (!el || !el.isConnected) return false; const r=el.getBoundingClientRect(); return r.bottom>0 && r.top<window.innerHeight; };
+  const anchor = visible(field) ? field : visible(cell) ? cell : null;
+  const top = anchor ? anchor.getBoundingClientRect().top : 0;
+  const x = root.scrollLeft, y = root.scrollTop;
+  try { return action(); }
+  finally {
+    if (anchor && anchor.isConnected) {
+      const delta = anchor.getBoundingClientRect().top-top;
+      if (Math.abs(delta)>0.5) root.scrollTop += delta;
+      if (root.scrollLeft!==x) root.scrollLeft=x;
+    } else if (root.scrollTop!==y) { root.scrollTop=y; root.scrollLeft=x; }
+  }
+}
 function updateMarkers() {
+  return beeKeepCalendarPosition(() => {
   document.querySelectorAll("td .day-number").forEach(span => {
     const td = span.closest("td");
     if (!td) return;
@@ -3366,7 +3397,7 @@ function updateMarkers() {
     const key = `${day}.${month}.${calendarYear}`;
 
     const oldMarker = td.querySelector(".note-marker");
-    if (oldMarker) oldMarker.remove();
+
 
     const noteData = readNoteForDate(key);
     const hasTextNote = !!(noteData && noteData.trim() !== "");
@@ -3376,16 +3407,20 @@ function updateMarkers() {
       td.classList.add("has-note");
       if (hasTextNote) applySmartColorsAndAlerts(td, noteData);
 
-      const marker = document.createElement("span");
+      const marker = oldMarker || document.createElement("span");
       marker.className = "note-marker";
       const icons = beeNoteIcons(noteData);
       if (hasTextNote && icons.length === 0) icons.push("📒");
       if (hasVoice) icons.push("🎙️");
-      marker.textContent = icons.join(" ");
-      span.after(marker);
+      const nextIcons = icons.join(" ");
+      if (marker.textContent !== nextIcons) marker.textContent = nextIcons;
+      if (!oldMarker) span.after(marker);
+    } else if (oldMarker) {
+      oldMarker.remove();
     }
   });
   beeMarkTodayPermanently();
+  });
 }
 
 // Firebase: odśwież widoczne notatki i ikony bez przeładowania strony.
@@ -3642,6 +3677,7 @@ function allHiveNumbersExcept(exceptApiaryId) {
 }
 
 function switchApiary(id) {
+  if(window.beeCloseCalendarArchive) window.beeCloseCalendarArchive();
   const chosen = APIARIES.find(a => a.id === id);
   if (!chosen) return;
   currentApiary = chosen;
@@ -4019,9 +4055,11 @@ function loadWeather5Days() {
     const locationBox = document.getElementById("location-box");
 
     const showError = (message) => {
+      beeKeepCalendarPosition(() => {
       if (weatherBox) weatherBox.innerHTML = "⚠️ Nie udało się pobrać pogody: " + message;
       if (forecastBox) forecastBox.innerHTML = "";
       if (beeBox) beeBox.textContent = "Sprawdź połączenie internetowe i lokalizację pasieki.";
+      });
       resolve(null);
     };
 
@@ -4050,8 +4088,6 @@ function loadWeather5Days() {
 
         let loc = {};
         try { loc = await getLocationData(lat, lon); } catch (_) {}
-        renderLocation(lat, lon, loc);
-
         const current = data.current;
         const daily = data.daily;
         const temp = Number(current.temperature_2m);
@@ -4063,6 +4099,8 @@ function loadWeather5Days() {
         const beeStatus = (temp >= 15 && wind < 20) ? "🐝 IDEALNE" : (temp >= 12 ? "🐝 ŚREDNIE" : "❄ SŁABE");
         const color = beeStatus.includes("IDEALNE") ? "green" : beeStatus.includes("ŚREDNIE") ? "orange" : "red";
 
+        beeKeepCalendarPosition(() => {
+        renderLocation(lat, lon, loc);
         if (weatherBox) {
           weatherBox.innerHTML = `<b>🌡 Teraz:</b><br>Temp: ${temp}°C<br>💨 Wiatr: ${wind} km/h<br>🌧 Opady teraz: ${current.precipitation ?? 0} mm<br><b>Dzisiaj:</b> ${todayMin}–${todayMax}°C, maks. wiatr ${todayWind} km/h, szansa opadów ${todayRain ?? "brak danych"}%<br><span style="color:${color};font-weight:bold">${beeStatus}</span>`;
         }
@@ -4099,6 +4137,7 @@ function loadWeather5Days() {
           }
         }
 
+        });
         resolve({ beeStatus, today: { wind: todayWind, rain: todayRain, temp }, forecast: daily });
       } catch (error) {
         console.error("Błąd pobierania pogody pasieki:", error);
@@ -4244,7 +4283,7 @@ function generateBeeForecast(days){
   // --- ASYSTENT PSZCZELARZA + NADCHODZĄCE PRACE ---
   async function loadWeatherAndAssist(){
     const weatherData = await loadWeather5Days();
-    updateSmartAssistant(weatherData);
+    beeKeepCalendarPosition(() => updateSmartAssistant(weatherData));
   }
 
  function updateSmartAssistant(weatherData){
@@ -5835,7 +5874,11 @@ function initStage5(){
 // ETAP 6 — MAGAZYN I MOBILNOŚĆ
 // =========================
 function s6ApiaryId(){return currentApiary&&currentApiary.id?String(currentApiary.id):"default";}
-function s6Key(type){return "bee-stage6-"+type+":"+s6ApiaryId();}
+function s6Key(type){return "bee-stage6-"+type+":pasieka_1";}
+// Wspólny stan: pasieka 1. Dawne operacje innych pasiek są tylko archiwum.
+function s6ArchiveMoves(){const result=[];for(const k of Object.keys(localStorage)){if(!k.startsWith('bee-stage6-movements:')||k===s6Key('movements'))continue;try{const rows=JSON.parse(localStorage.getItem(k)||'[]');if(Array.isArray(rows))for(const m of rows)result.push({...m,apiary:k.split(':')[1],archived:true});}catch(e){console.warn(e);}}return result;}
+function s6WritePair(items,moves){const keys=['inventory','movements'].map(s6Key),old=keys.map(k=>localStorage.getItem(k));try{localStorage.setItem(keys[0],JSON.stringify(items));localStorage.setItem(keys[1],JSON.stringify(moves));return true;}catch(e){keys.forEach((k,i)=>{if(old[i]===null)localStorage.removeItem(k);else localStorage.setItem(k,old[i]);});alert('Nie udało się zapisać operacji magazynowej.');return false;}}
+
 function s6Read(type){try{const rows=JSON.parse(localStorage.getItem(s6Key(type))||"[]");return Array.isArray(rows)?rows:[];}catch(e){console.warn("Błąd odczytu magazynu",e);return[];}}
 function s6Write(type,data){try{localStorage.setItem(s6Key(type),JSON.stringify(data));return true;}catch(e){alert("Nie udało się zapisać danych. Pamięć przeglądarki może być pełna; dotychczasowe wpisy pozostają bez zmian.");return false;}}
 function s6Esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -5845,7 +5888,7 @@ function s6Render(){
  const list=document.getElementById("s6-inventory-list");
  list.innerHTML=items.length?items.map(x=>`<div class="s6-row ${Number(x.qty)<=Number(x.min)?"s6-low":""}"><div><strong>${s6Esc(x.name)}</strong> — ${s6Esc(x.category)}<small>Stan: ${Number(x.qty).toLocaleString("pl-PL")} ${s6Esc(x.unit)} · Minimum: ${Number(x.min).toLocaleString("pl-PL")} ${s6Esc(x.unit)}${x.place?" · Miejsce: "+s6Esc(x.place):""}${x.expiry?" · Ważność: "+s6Esc(x.expiry):""}${x.notes?" · "+s6Esc(x.notes):""}</small>${Number(x.qty)<=Number(x.min)?'<small style="color:#a12a20;font-weight:bold">⚠ Niski stan magazynowy</small>':""}</div><button type="button" class="danger" data-s6-delete="${s6Esc(x.id)}">Usuń</button></div>`).join(""):"Brak pozycji w magazynie.";
  const select=document.getElementById("s6-move-item"),old=select.value;select.innerHTML=items.map(x=>`<option value="${s6Esc(x.id)}">${s6Esc(x.name)} (${Number(x.qty)} ${s6Esc(x.unit)})</option>`).join("");if(items.some(x=>x.id===old))select.value=old;
- const ml=document.getElementById("s6-movement-list");ml.innerHTML=moves.length?moves.slice().reverse().slice(0,50).map(m=>`<div class="s6-row"><div><strong>${m.kind==="in"?"Dostawa":"Zużycie"}: ${s6Esc(m.name)}</strong><small>${s6Esc(m.date)} · ${m.kind==="in"?"+":"−"}${Number(m.qty)} ${s6Esc(m.unit)}${m.hive?" · Ul "+s6Esc(m.hive):""}${m.note?" · "+s6Esc(m.note):""}</small></div><button type="button" class="danger" data-s6-move-delete="${s6Esc(m.id)}">Usuń</button></div>`).join(""):"Brak operacji magazynowych.";
+ const ml=document.getElementById("s6-movement-list"),history=[...moves,...s6ArchiveMoves()].sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.id).localeCompare(String(a.id)));ml.innerHTML=history.length?history.map(m=>`<div class="s6-row"><div><strong>${m.kind==="in"?"Dostawa":"Zużycie"}: ${s6Esc(m.name)}</strong><small>${s6Esc(m.date)} · ${m.kind==="in"?"+":"−"}${Number(m.qty)} ${s6Esc(m.unit)}${" · "+s6Esc(m.apiary||"pasieka_1")}${m.archived?" · Archiwum (bez wpływu na stan)":""}${m.hive?" · Ul "+s6Esc(m.hive):""}${m.note?" · "+s6Esc(m.note):""}</small></div>${m.archived?"":`<button type="button" class="danger" data-s6-move-delete="${s6Esc(m.id)}">Usuń</button>`}</div>`).join(""):"Brak operacji magazynowych.";
 }
 function s6Download(name,content,type){const blob=new Blob(["\ufeff"+content],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 let s6WakeLock=null,s6Stream=null,s6ScanTimer=null,s6ScanGeneration=0;
@@ -5881,7 +5924,7 @@ function initStage6(){
  document.getElementById("s6-qr-print").addEventListener("click",s6PrintQr);
  const localDate=new Date();const today=[localDate.getFullYear(),String(localDate.getMonth()+1).padStart(2,"0"),String(localDate.getDate()).padStart(2,"0")].join("-");document.getElementById("s6-move-date").value=today;
  document.getElementById("s6-add").addEventListener("click",()=>{const name=document.getElementById("s6-name").value.trim(),qty=Number(document.getElementById("s6-qty").value),min=Number(document.getElementById("s6-min").value);if(!name){alert("Podaj nazwę pozycji.");return;}if(!Number.isFinite(qty)||qty<0||!Number.isFinite(min)||min<0){alert("Sprawdź ilość i próg minimalny.");return;}const a=s6Read("inventory");a.push({id:"stk-"+Date.now()+"-"+Math.random().toString(36).slice(2,7),name,category:document.getElementById("s6-category").value,qty,unit:document.getElementById("s6-unit").value,min,place:document.getElementById("s6-place").value.trim(),expiry:document.getElementById("s6-expiry").value,notes:document.getElementById("s6-notes").value.trim()});if(s6Write("inventory",a)){["s6-name","s6-place","s6-expiry","s6-notes"].forEach(id=>document.getElementById(id).value="");document.getElementById("s6-qty").value="0";s6Render();}});
- document.getElementById("s6-inventory-list").addEventListener("click",e=>{const b=e.target.closest("[data-s6-delete]");if(!b)return;const id=b.dataset.s6Delete,item=s6Read("inventory").find(x=>x.id===id);if(!item||!confirm("Usunąć z magazynu pozycję: "+item.name+"? Historia operacji pozostanie zachowana."))return;const purge=confirm("Czy dodatkowo usunąć historię operacji WYŁĄCZNIE produktu "+item.name+"? Anuluj = zachowaj historię.");if(purge){const before=s6Read("movements");if(!s6Write("movements",before.filter(x=>x.itemId!==id)))return;if(!s6Write("inventory",s6Read("inventory").filter(x=>x.id!==id))){s6Write("movements",before);return;}}else if(!s6Write("inventory",s6Read("inventory").filter(x=>x.id!==id)))return;s6Render();});
+ document.getElementById("s6-inventory-list").addEventListener("click",e=>{const b=e.target.closest("[data-s6-delete]");if(!b)return;const id=b.dataset.s6Delete,item=s6Read("inventory").find(x=>x.id===id);if(!item||!confirm("Usunąć z magazynu pozycję: "+item.name+"? Historia operacji pozostanie zachowana."))return;const purge=confirm("Czy dodatkowo usunąć historię operacji WYŁĄCZNIE produktu "+item.name+"? Anuluj = zachowaj historię.");if(purge){const before=s6Read("movements");if(!s6WritePair(s6Read("inventory").filter(x=>x.id!==id),before.filter(x=>x.itemId!==id)))return;}else if(!s6Write("inventory",s6Read("inventory").filter(x=>x.id!==id)))return;s6Render();});
  document.getElementById("s6-movement-list").addEventListener("click", e => {
    const btn=e.target.closest("[data-s6-move-delete]"); if(!btn)return;
    const id=btn.dataset.s6MoveDelete,moves=s6Read("movements"),move=moves.find(m=>m.id===id);
@@ -5891,11 +5934,10 @@ function initStage6(){
    const next=Number((Number(item.qty)+(move.kind==="in"?-Number(move.qty):Number(move.qty))).toFixed(3));
    if(next<0){alert("Nie można cofnąć dostawy: stan magazynu stałby się ujemny. Najpierw skoryguj inne operacje.");return;}
    item.qty=next;
-   if(!s6Write("inventory",items))return;
-   if(!s6Write("movements",moves.filter(m=>m.id!==id))){item.qty=Number((next+(move.kind==="in"?Number(move.qty):-Number(move.qty))).toFixed(3));s6Write("inventory",items);return;}
+   if(!s6WritePair(items,moves.filter(m=>m.id!==id)))return;
    s6Render();
  });
- document.getElementById("s6-move-save").addEventListener("click",()=>{const id=document.getElementById("s6-move-item").value,qty=Number(document.getElementById("s6-move-qty").value),kind=document.getElementById("s6-move-kind").value,items=s6Read("inventory"),item=items.find(x=>x.id===id);if(!item){alert("Najpierw dodaj pozycję magazynową.");return;}if(!Number.isFinite(qty)||qty<=0){alert("Podaj ilość większą od zera.");return;}if(kind==="out"&&qty>Number(item.qty)){alert("Brak wystarczającej ilości w magazynie.");return;}const moves=s6Read("movements"),move={id:"mov-"+Date.now(),itemId:id,name:item.name,unit:item.unit,kind,qty,date:document.getElementById("s6-move-date").value||today,hive:document.getElementById("s6-move-hive").value.trim(),note:document.getElementById("s6-move-note").value.trim()};item.qty=Number((Number(item.qty)+(kind==="in"?qty:-qty)).toFixed(3));if(!s6Write("inventory",items))return;moves.push(move);if(!s6Write("movements",moves))return;document.getElementById("s6-move-qty").value="";document.getElementById("s6-move-note").value="";s6Render();});
+ document.getElementById("s6-move-save").addEventListener("click",()=>{const id=document.getElementById("s6-move-item").value,qty=Number(document.getElementById("s6-move-qty").value),kind=document.getElementById("s6-move-kind").value,items=s6Read("inventory"),item=items.find(x=>x.id===id);if(!item){alert("Najpierw dodaj pozycję magazynową.");return;}if(!Number.isFinite(qty)||qty<=0){alert("Podaj ilość większą od zera.");return;}if(kind==="out"&&qty>Number(item.qty)){alert("Brak wystarczającej ilości w magazynie.");return;}const moves=s6Read("movements"),move={id:"mov-"+Date.now()+"-"+Math.random().toString(36).slice(2,9),apiary:s6ApiaryId(),itemId:id,name:item.name,unit:item.unit,kind,qty,date:document.getElementById("s6-move-date").value||today,hive:document.getElementById("s6-move-hive").value.trim(),note:document.getElementById("s6-move-note").value.trim()};item.qty=Number((Number(item.qty)+(kind==="in"?qty:-qty)).toFixed(3));moves.push(move);if(!s6WritePair(items,moves))return;document.getElementById("s6-move-qty").value="";document.getElementById("s6-move-note").value="";s6Render();});
  document.getElementById("s6-export").addEventListener("click",()=>{const rows=[["Nazwa","Kategoria","Ilość","Jednostka","Minimum","Miejsce","Ważność","Uwagi"],...s6Read("inventory").map(x=>[x.name,x.category,x.qty,x.unit,x.min,x.place,x.expiry,x.notes])];s6Download("magazyn-pasieki.csv",rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\r\n"),"text/csv;charset=utf-8;");});
  document.getElementById("s6-scan").addEventListener("click",s6StartScan);document.getElementById("s6-stop-scan").addEventListener("click",s6StopScan);
  document.getElementById("s6-vibrate").addEventListener("click",()=>{if(navigator.vibrate){navigator.vibrate([100,60,100]);}else alert("Wibracje nie są obsługiwane przez tę przeglądarkę.");});
@@ -5904,6 +5946,7 @@ function initStage6(){
 }
 
   syncCalendarYear();
+  initCalendarArchive();
   updateMarkers();
 
 // Przywróć preferencję GPS po odświeżeniu; uprawnienia kontroluje przeglądarka.
@@ -6488,7 +6531,7 @@ if ("serviceWorker" in navigator) {
     let checked=null;
     const say=msg=>{report.textContent=msg;};
     function meaningfulKey(k){
-      return /^(pasieka_[12]_\d{2}\.\d{2}\.\d{4}|bee-hive-profiles:|bee-stage6-inventory:|bee-finance-records:|bee-hive-deleted:|voice-note:|bee-tasks:|apiary-notes-)/.test(k);
+      return /^(pasieka_[12]_\d{2}\.\d{2}\.\d{4}|bee-hive-profiles:|bee-stage6-inventory:|bee-stage6-movements:|bee-finance-records:|bee-hive-deleted:|voice-note:|bee-tasks:|apiary-notes-)/.test(k);
     }
     function currentMeaningful(){let n=0;for(let i=0;i<localStorage.length;i++)if(meaningfulKey(localStorage.key(i)))n++;return n;}
     function voiceDb(){return new Promise((resolve,reject)=>{const r=indexedDB.open('KalendarzPszczelarski2026',1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('voiceNotes'))r.result.createObjectStore('voiceNotes',{keyPath:'key'});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
@@ -7655,7 +7698,7 @@ window.beeExitModules.finance={busy:()=>busy,run:()=>enabled()?sync():Promise.re
 const enabled=()=>localStorage.getItem('bee-fin-auto-v6')==='1';const label=()=>toggle.textContent='Automatyczna synchronizacja finansów: '+(enabled()?'WŁ.':'WYŁ.');button.onclick=()=>sync();document.getElementById("fin-sync-resolve").onclick=()=>sync(true);toggle.onclick=()=>{if(enabled())localStorage.removeItem('bee-fin-auto-v6');else if(confirm('Włączyć synchronizację finansów? Wykonaj kopie danych obu urządzeń.')){localStorage.setItem('bee-fin-auto-v6','1');sync();}label();};label();setInterval(()=>{if(enabled())window.beeV9.auto("finance",sync);},120000);window.addEventListener('online',()=>{if(enabled())window.beeV9.auto("finance",sync);});if(enabled())window.beeV9.auto("finance",sync);
 })();
 </script>
-<style>#wh-panel button{padding:10px;border:1px solid #c49a20;border-radius:8px;background:#fff1bd;color:#302600;font:inherit;margin:4px;cursor:pointer}#wh-panel pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><section id="wh-panel" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5"><h3>📦 Synchronizacja magazynu</h3><p>Android ↔ Windows. Stan i operacje magazynowe synchronizowane razem dla każdej pasieki.</p><button id="wh-run" type="button">🔄 Synchronizuj magazyn</button><button id="wh-auto" type="button"></button><button id="wh-resolve" type="button">Rozwiąż konflikt magazynu</button><div id="wh-status" role="status">Oczekiwanie na synchronizację.</div><div id="wh-conflicts"></div></section>
+<style>#wh-panel button{padding:10px;border:1px solid #c49a20;border-radius:8px;background:#fff1bd;color:#302600;font:inherit;margin:4px;cursor:pointer}#wh-panel pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><section id="wh-panel" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5"><h3>📦 Synchronizacja magazynu</h3><p>Android ↔ Windows. Wspólny stan wszystkich pasiek (stan początkowy pasieki 1). Dawne magazyny pozostałych pasiek pozostają archiwum; ich zapasy nie są sumowane.</p><button id="wh-run" type="button">🔄 Synchronizuj magazyn</button><button id="wh-auto" type="button"></button><button id="wh-resolve" type="button">Rozwiąż konflikt magazynu</button><div id="wh-status" role="status">Oczekiwanie na synchronizację.</div><div id="wh-conflicts"></div></section>
 <script type="module">
 (()=>{
 const $=id=>document.getElementById(id),status=$('wh-status'),panel=$('wh-conflicts'),buttons=['wh-run','wh-resolve','wh-auto'].map($);let busy=false,auth,db,fs;
