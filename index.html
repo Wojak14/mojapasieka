@@ -2526,7 +2526,7 @@ font-weight:bold;
  <div id="bee-task-status" role="status" aria-live="polite" style="font-size:13px;margin:8px 0"></div>
  <div id="bee-task-summary" style="font-weight:bold;margin:8px 0"></div>
  <div id="bee-task-list"></div>
-<style>#task-sync-run,#task-sync-auto,#task-sync-resolve,#task-conflicts button{padding:10px;border:1px solid #c49a20;border-radius:8px;background:#fff1bd;color:#302600;font:inherit;margin:4px;cursor:pointer}#task-conflicts pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><section style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5"><h3>📋 Synchronizacja listy prac</h3><button type="button" id="task-sync-run">🔄 Synchronizuj listę prac</button> <button type="button" id="task-sync-auto"></button> <button type="button" id="task-sync-resolve">Rozwiąż konflikt zadania</button><div id="task-conflicts"></div><div id="task-sync-status" style="white-space:pre-wrap">Oczekiwanie na synchronizację.</div></section>
+<style>#task-sync-run,#task-sync-auto,#task-sync-resolve,#task-conflicts button{padding:10px;border:1px solid #c49a20;border-radius:8px;background:#fff1bd;color:#302600;font:inherit;margin:4px;cursor:pointer}#task-conflicts pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
 
 </section>
 
@@ -2578,6 +2578,7 @@ font-weight:bold;
   function goTo(id){
     var target=document.getElementById(id);
     if(!target){alert('Nie znaleziono sekcji: '+id);return;}
+    if (['bee-firebase-panel','bee-voice-cloud'].includes(id)) window.beeCompactOpen?.();
     target.scrollIntoView({block:'start',behavior:'auto'});
   }
   function action(id){
@@ -2702,6 +2703,8 @@ font-weight:bold;
 <p class="bee-guide-note">Daty są przybliżone. Wiek larw, temperatura i metoda wychowu mogą zmienić przebieg; kontroluj mateczniki ostrożnie.</p>
 </article>
 </section>
+<button type="button" id="bee-compact-toggle" aria-expanded="false" style="display:block;margin:12px 8px;padding:12px;background:#fbc02d;border:0;border-radius:8px;font-weight:bold;cursor:pointer;width:calc(100% - 16px);max-width:1100px">🔄 Pokaż panele synchronizacji ▼</button>
+<style>html:not(.bee-compact-open) :is(#bee-sync-preflight,#bee-firebase-panel,#bee-live-sync,#bee-hive-cloud-sync,#bee-voice-cloud,#wh-panel,#bee-compact-task,#bee-compact-fin,#bee-compact-diagnostics){display:none!important}</style>
 <script>
 /* Kalkulator orientacyjny — przekładanie larw młodszych niż 24 godziny. */
 (function(){
@@ -7207,6 +7210,7 @@ if ("serviceWorker" in navigator) {
 })();
 </script>
 
+<section id="bee-compact-task" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5"><h3>📋 Synchronizacja listy prac</h3><button type="button" id="task-sync-run">🔄 Synchronizuj listę prac</button> <button type="button" id="task-sync-auto"></button> <button type="button" id="task-sync-resolve">Rozwiąż konflikt zadania</button><div id="task-conflicts"></div><div id="task-sync-status" style="white-space:pre-wrap">Oczekiwanie na synchronizację.</div></section>
 <section id="bee-live-sync" style="margin:18px 5px;padding:14px;background:#fffdf5;border:1px solid #d9bd63;border-radius:12px;max-width:1100px">
 <h2>☁️ Synchronizacja notatek kalendarza — Android ↔ Windows</h2>
 <p>Zaloguj się na obu urządzeniach na to samo konto Google. Synchronizacja notatek tekstowych: LIVE SYNC — nasłuch zmian Firebase w aktywnej aplikacji. Wcześniejsze różniące się wpisy są chronione i wyświetlane poniżej do ręcznego rozstrzygnięcia. Karty uli i nagrania głosowe nie są tutaj zmieniane.</p>
@@ -7717,7 +7721,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()
 window.addEventListener('load',()=>{window.beeVoiceSyncLocal?.refresh().catch(console.warn);schedule();});
 setInterval(()=>{if(!document.hidden&&navigator.onLine)schedule();},120000);
 </script>
-<style>#fin-sync-run,#fin-sync-auto,#fin-sync-resolve,#fin-conflicts button{padding:10px;border:1px solid #c49a20;border-radius:8px;background:#fff1bd;color:#302600;font:inherit;margin:4px;cursor:pointer}#fin-conflicts pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><section style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5"><h3>Synchronizacja finansów</h3><button type="button" id="fin-sync-run">🔄 Synchronizuj finanse</button> <button type="button" id="fin-sync-auto"></button> <button type="button" id="fin-sync-resolve">Rozwiąż konflikt finansowy</button><div id="fin-conflicts"></div><div id="fin-sync-status" style="white-space:pre-wrap">Oczekiwanie na synchronizację.</div></section>
+<style>#fin-sync-run,#fin-sync-auto,#fin-sync-resolve,#fin-conflicts button{padding:10px;border:1px solid #c49a20;border-radius:8px;background:#fff1bd;color:#302600;font:inherit;margin:4px;cursor:pointer}#fin-conflicts pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><section id="bee-compact-fin" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5"><h3>Synchronizacja finansów</h3><button type="button" id="fin-sync-run">🔄 Synchronizuj finanse</button> <button type="button" id="fin-sync-auto"></button> <button type="button" id="fin-sync-resolve">Rozwiąż konflikt finansowy</button><div id="fin-conflicts"></div><div id="fin-sync-status" style="white-space:pre-wrap">Oczekiwanie na synchronizację.</div></section>
 <script type="module">
 (()=>{
 const status=document.getElementById('fin-sync-status'),button=document.getElementById('fin-sync-run'),toggle=document.getElementById('fin-sync-auto');
@@ -7801,7 +7805,7 @@ const enabled=()=>localStorage.getItem('bee-task-auto-v8')==='1';const label=()=
 })();
 </script>
 
-<details style="margin:12px;padding:10px;border:1px solid #d9bd63;border-radius:8px"><summary>V9 OPTIMAL — diagnostyka synchronizacji</summary><p id="bee-v9-stats"></p><p id="bee-v9-storage"></p><p>Pozostałe moduły: automatyczne sprawdzanie co 120 sekund. Notatki: LIVE SYNC w aktywnej aplikacji. Limity lokalne nie obejmują innych urządzeń ani wszystkich operacji Firebase.</p></details><style>@media(max-width:520px){#bee-mobile-bar.bee-bar-expanded{max-height:65vh!important;overflow-y:auto!important}} @media(min-width:521px){#bee-mobile-bar.bee-bar-expanded{max-height:80vh!important;overflow-y:auto!important}}</style>
+<details id="bee-compact-diagnostics" style="margin:12px;padding:10px;border:1px solid #d9bd63;border-radius:8px"><summary>V9 OPTIMAL — diagnostyka synchronizacji</summary><p id="bee-v9-stats"></p><p id="bee-v9-storage"></p><p>Pozostałe moduły: automatyczne sprawdzanie co 120 sekund. Notatki: LIVE SYNC w aktywnej aplikacji. Limity lokalne nie obejmują innych urządzeń ani wszystkich operacji Firebase.</p></details><style>@media(max-width:520px){#bee-mobile-bar.bee-bar-expanded{max-height:65vh!important;overflow-y:auto!important}} @media(min-width:521px){#bee-mobile-bar.bee-bar-expanded{max-height:80vh!important;overflow-y:auto!important}}</style>
 <script>
 (function(){
  const colors=[['Niebieski','#2474c6'],['Biały','#ffffff'],['Żółty','#f4cf24'],['Czerwony','#d73535'],['Zielony','#36934b']];
@@ -7860,5 +7864,15 @@ body #bee-mobile-bar.bee-bar-expanded > button {display:block!important;flex:0 0
 body #bee-mobile-bar:not(.bee-bar-expanded) > button:not(#bee-bar-toggle){display:none!important;}
 body #bee-mobile-bar #bee-bar-toggle{display:block!important;}
 </style>
+<script id="bee-compact-view">
+(function(){
+ const b=document.getElementById('bee-compact-toggle'), root=document.documentElement;
+ const key='bee-compact-view-open';
+ function set(open){root.classList.toggle('bee-compact-open',open);b.setAttribute('aria-expanded',String(open));b.textContent=open?'🔄 Ukryj panele synchronizacji ▲':'🔄 Pokaż panele synchronizacji ▼';try{localStorage.setItem(key,open?'1':'0');}catch(e){}}
+ window.beeCompactOpen=()=>set(true);
+ let open=false;try{open=localStorage.getItem(key)==='1';}catch(e){}set(open);
+ b.addEventListener('click',()=>set(!root.classList.contains('bee-compact-open')));
+})();
+</script>
 </body>
 </html>
