@@ -2532,24 +2532,25 @@ font-weight:bold;
 </section>
 
 <div id="bee-mobile-bar" aria-label="Szybkie akcje mobilne">
-<button type="button" id="bee-bar-toggle" aria-expanded="false" aria-controls="bee-mobile-bar">☰ Menu</button>
 <button type="button" id="s6-quick-top">⬆ Góra</button>
-<button type="button" id="s6-quick-apiary">🐝 Zmień pasiekę</button>
-<button type="button" id="s6-quick-today">📅 Dziś</button>
-<button type="button" id="s6-quick-hives">🐝 Karty ula</button>
 <button type="button" id="s6-quick-analytics">📊 Analityka</button>
-<button type="button" id="s6-quick-stock">📦 Magazyn</button>
-<button type="button" id="bee-bar-backup">💾 Kopia</button>
+<button type="button" id="s6-quick-apiary">🐝 Zmień pasiekę</button>
 <button type="button" id="s6-quick-income">💰 Dodaj przychód</button>
-<button type="button" id="s6-quick-moves">📦 Rejestr zużycia i dostaw</button>
+<button type="button" id="s6-quick-today">📅 Dziś</button>
+<button type="button" id="s6-quick-feeding">🥣 Gospodarka pokarmowa rodziny pszczelej</button>
+<button type="button" id="s6-quick-hives">🐝 Karty ula</button>
+<button type="button" id="bee-bar-backup">💾 Kopia</button>
 <button type="button" id="s6-quick-tasks">📋 Lista prac do wykonania</button>
-<button type="button" id="s6-quick-voice">🎙️ Synchronizacja notatek głosowych</button>
+<button type="button" id="s6-quick-stock">📦 Magazyn</button>
 <button type="button" id="s6-quick-scan">📷 QR ula</button>
-<button type="button" id="s6-quick-stop-scan">⏹ Zatrzymaj skaner</button>
+<button type="button" id="s6-quick-moves">📦 Rejestr zużycia i dostaw</button>
+<button type="button" id="s6-quick-voice">🎙️ Synchronizacja notatek głosowych</button>
 <button type="button" id="s6-quick-queen">👑 Wychów matek pszczelich</button>
 <button type="button" id="s6-quick-login">🔐 Zaloguj się do Google</button>
+<button type="button" id="s6-quick-stop-scan">⏹ Zatrzymaj skaner</button>
 <button type="button" id="s6-quick-down">⬇ Dół</button>
 <button type="button" id="bee-exit-app">🚪 Wyjdź z aplikacji</button>
+<button type="button" id="bee-bar-toggle" aria-expanded="false" aria-controls="bee-mobile-bar">☰ Menu</button>
 </div>
 <script>
 /* Zwinięte menu na Androidzie + szybki dostęp do kopii. Nie zmienia danych. */
@@ -2563,6 +2564,7 @@ font-weight:bold;
       var expanded=bar.classList.toggle('bee-bar-expanded');
       toggle.setAttribute('aria-expanded',String(expanded));
       toggle.textContent=expanded?'✕ Zwiń':'☰ Menu';
+      if(expanded)bar.scrollTop=0;
     });
     backup.addEventListener('click',function(){
       bar.classList.remove('bee-bar-expanded');
@@ -2593,6 +2595,14 @@ font-weight:bold;
       case 's6-quick-stock':goTo('bee-stage6-panel');break;
       case 's6-quick-analytics':goTo('bee-stage5-panel');break;
       case 's6-quick-hives':goTo('hive-management');break;
+      case 's6-quick-feeding':{
+        var panel=document.getElementById('feed-pro');
+        if(!panel || typeof selectedHiveNumber==='undefined' || !selectedHiveNumber || !panel.getClientRects().length){goTo('hive-management');alert('Najpierw wybierz kartę ula.');break;}
+        if(typeof beeFeedingInit==='function')beeFeedingInit();
+        panel.open=true;
+        if(typeof window.beeFeedingRender==='function')window.beeFeedingRender();
+        goTo('feed-pro');break;
+      }
       case 's6-quick-down':
         var bottom=document.getElementById('bee-backup-panel');
         if(bottom){
@@ -7879,5 +7889,11 @@ body #bee-mobile-bar #bee-bar-toggle{display:block!important;}
  b.addEventListener('click',()=>set(!root.classList.contains('bee-compact-open')));
 })();
 </script>
+<style id="bee-menu-alphabetical">
+body.bee-android-menu #bee-mobile-bar #bee-bar-toggle {
+ position:relative!important; bottom:auto!important; top:auto!important; z-index:1!important; order:0!important;
+}
+body.bee-android-menu #bee-mobile-bar > button {order:0!important;}
+</style>
 </body>
 </html>
