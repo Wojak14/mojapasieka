@@ -2754,7 +2754,7 @@ function initCalendarArchive(){
  panel.innerHTML='<button type="button" id="bee-archive-open">📅 Archiwum kalendarza</button><div id="bee-archive-content" hidden><p>Podgląd poprzednich lat — bez edycji danych.</p><label>Rok: <select id="bee-archive-year"></select></label> <label>Miesiąc: <select id="bee-archive-month"></select></label><div id="bee-archive-grid"></div><div id="bee-archive-note" style="white-space:pre-wrap;overflow-wrap:anywhere"></div><button type="button" id="bee-archive-close">Powrót do bieżącego roku</button></div>';
  heading.after(panel); const q=id=>panel.querySelector('#bee-archive-'+id), content=q('content'), year=q('year'), month=q('month'), grid=q('grid'), note=q('note'); let url=null, generation=0;
  function clear(){generation++;if(url){URL.revokeObjectURL(url);url=null;}note.replaceChildren();}
- function render(){clear();grid.replaceChildren();if(!currentApiary){grid.textContent='Wybierz pasiekę.';return;}if(!year.value){grid.textContent='Brak poprzednich lat.';return;}const y=Number(year.value),m=Number(month.value);const table=document.createElement('table');table.style.cssText='width:100%;min-width:0;table-layout:fixed';const row=table.insertRow();for(const d of ['PON','WT','ŚR','CZW','PT','SOB','ND']){const th=document.createElement('th');th.textContent=d;row.append(th);}let r;const offset=(new Date(y,m-1,1).getDay()+6)%7;const days=new Date(y,m,0).getDate();for(let i=0;i<Math.ceil((offset+days)/7)*7;i++){if(i%7===0)r=table.insertRow();const td=r.insertCell();td.style.cssText='min-width:0;height:54px;aspect-ratio:auto;overflow-wrap:anywhere';const d=i-offset+1;if(d<1||d>days)continue;const key=`${String(d).padStart(2,'0')}.${String(m).padStart(2,'0')}.${y}`;const text=localStorage.getItem(getApiaryKey(key))||'';const voice=hasVoiceNoteMarker(key);const icons=beeNoteIcons(text);if(text.trim()&&!icons.length)icons.push('📒');if(voice)icons.push('🎙️');const b=document.createElement('button');b.type='button';b.style.cssText='width:100%;min-height:48px;border:0;background:transparent;white-space:normal';b.textContent=d+(icons.length?' '+icons.join(' '):'');if(text.trim()||voice)td.classList.add('has-note');td.append(b);b.onclick=async()=>{clear();const token=generation;note.textContent=key+' — '+currentApiary.name+'\n'+(text||'Brak notatki tekstowej.');try{const blob=await getVoiceBlob(key);if(token!==generation)return;if(blob&&blob.size){url=URL.createObjectURL(blob);const audio=document.createElement('audio');audio.controls=true;audio.src=url;audio.style.maxWidth='100%';note.append(document.createElement('br'),audio);}}catch(e){if(token===generation)note.append('\nNie udało się odczytać nagrania.');}};}grid.append(table);}
+ function render(){clear();grid.replaceChildren();if(!currentApiary){grid.textContent='Wybierz pasiekę.';return;}if(!year.value){grid.textContent='Brak poprzednich lat.';return;}const y=Number(year.value),m=Number(month.value);const table=document.createElement('table');table.style.cssText='width:100%;min-width:0;table-layout:fixed';const row=table.insertRow();for(const d of ['PON','WT','ŚR','CZW','PT','SOB','ND']){const th=document.createElement('th');th.textContent=d;row.append(th);}let r;const offset=(new Date(y,m-1,1).getDay()+6)%7;const days=new Date(y,m,0).getDate();for(let i=0;i<Math.ceil((offset+days)/7)*7;i++){if(i%7===0)r=table.insertRow();const td=r.insertCell();td.style.cssText='min-width:0;height:54px;aspect-ratio:auto;overflow-wrap:anywhere';const d=i-offset+1;if(d<1||d>days)continue;const key=`${String(d).padStart(2,'0')}.${String(m).padStart(2,'0')}.${y}`;const text=readNoteForDate(key);const voice=hasVoiceNoteMarker(key);const icons=beeNoteIcons(text);if(text.trim()&&!icons.length)icons.push('📒');if(voice)icons.push('🎙️');const b=document.createElement('button');b.type='button';b.style.cssText='width:100%;min-height:48px;border:0;background:transparent;white-space:normal';b.textContent=d+(icons.length?' '+icons.join(' '):'');if(text.trim()||voice)td.classList.add('has-note');td.append(b);b.onclick=async()=>{clear();const token=generation;note.textContent=key+' — '+currentApiary.name+'\n'+(text||'Brak notatki tekstowej.');try{const blob=await getVoiceBlob(key);if(token!==generation)return;if(blob&&blob.size){url=URL.createObjectURL(blob);const audio=document.createElement('audio');audio.controls=true;audio.src=url;audio.style.maxWidth='100%';note.append(document.createElement('br'),audio);}}catch(e){if(token===generation)note.append('\nNie udało się odczytać nagrania.');}};}grid.append(table);}
  for(let m=1;m<=12;m++){const o=document.createElement('option');o.value=m;o.textContent=new Date(2026,m-1,1).toLocaleString('pl',{month:'long'});month.append(o);}month.value='1';
  q('open').onclick=()=>{if(!content.hidden){close();return;}year.replaceChildren();for(let y=calendarYear-1;y>=2026;y--){const o=document.createElement('option');o.value=y;o.textContent=y;year.append(o);}content.hidden=false;render();};function close(){clear();content.hidden=true;}q('close').onclick=close;year.onchange=month.onchange=render;document.addEventListener('bee:calendar-notes-updated',()=>{if(!content.hidden)render();});window.beeCloseCalendarArchive=close;
 }
@@ -2887,34 +2887,31 @@ function getDateNoteKey(day, month) {
 }
 
 function getNoteKeyCandidates(dateKey) {
-  const keys = [getApiaryKey(dateKey)];
-  if (currentApiary && currentApiary.id) keys.push(currentApiary.id + "_" + dateKey);
-  keys.push(dateKey); // zgodność ze starszymi notatkami bez identyfikatora pasieki
-  return [...new Set(keys)];
+  return ["shared_"+dateKey,"pasieka_1_"+dateKey,"pasieka_2_"+dateKey,"default_"+dateKey,dateKey];
 }
-
 function readNoteForDate(dateKey) {
-  const preferredKey = getApiaryKey(dateKey);
-  for (const candidate of getNoteKeyCandidates(dateKey)) {
-    const value = localStorage.getItem(candidate);
-    if (value !== null) {
-      // Migruj starszy wpis do aktualnego klucza, ale pozostaw źródło bez zmian.
-      if (candidate !== preferredKey && value !== "") {
-        localStorage.setItem(preferredKey, value);
-      }
-      return value;
-    }
-  }
-  return "";
+  const keys=getNoteKeyCandidates(dateKey);
+  const shared=localStorage.getItem(keys[0]);
+  if(shared!==null)return shared;
+  const seen=new Set(), parts=[];
+  const labels=["Pasieka 1","Pasieka 2","Starsza notatka","Starsza notatka"];
+  keys.slice(1).forEach((key,i)=>{
+    const value=localStorage.getItem(key);
+    if(value===null||!value.trim()||seen.has(value))return;
+    seen.add(value);parts.push({label:labels[i],value});
+  });
+  return parts.length===1?parts[0].value:parts.map(p=>"["+p.label+"]\n"+p.value).join("\n\n");
 }
-
 function writeNoteForDate(dateKey, value) {
-  // Pusty wpis także jest zapisywany, aby nie przywrócić przypadkiem starej kopii.
-  localStorage.setItem(getApiaryKey(dateKey), String(value ?? ""));
+  const text=String(value ?? "");
+  if(text===readNoteForDate(dateKey))return;
+  localStorage.setItem("shared_"+dateKey,text);
 }
-
 function getVoiceMarkerKeyCandidates(dateKey) {
-  return getNoteKeyCandidates(dateKey).map(key => "voice-note:" + key);
+  const keys=[getApiaryKey(dateKey)];
+  if(currentApiary && currentApiary.id)keys.push(currentApiary.id+"_"+dateKey);
+  keys.push(dateKey);
+  return [...new Set(keys)].map(key=>"voice-note:"+key);
 }
 
 function hasVoiceNoteMarker(dateKey) {
@@ -5028,27 +5025,8 @@ function renameSelectedHive() {
   saveDeletedHiveNumbers(deletedNumbers);
   saveHiveProfiles(profiles);
 
-  // Zaktualizuj odwołania do ula we wszystkich zapisanych latach tej pasieki,
-  // a nie tylko w miesiącach widocznych aktualnie na ekranie.
-  const oldPattern = new RegExp("\\b(ul\\s*#?\\s*)0*" + oldNumber + "\\b", "gi");
-  const apiaryPrefix = currentApiary && currentApiary.id ? currentApiary.id + "_" : "";
-  const noteKeys = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (!key) continue;
-    const isDateNote = /^\d{2}\.\d{2}\.\d{4}$/.test(key) ||
-      (apiaryPrefix && key.startsWith(apiaryPrefix) &&
-       /^\d{2}\.\d{2}\.\d{4}$/.test(key.slice(apiaryPrefix.length)));
-    if (isDateNote && (!apiaryPrefix || key.startsWith(apiaryPrefix))) noteKeys.push(key);
-  }
-  noteKeys.forEach(key => {
-    const note = localStorage.getItem(key) || "";
-    oldPattern.lastIndex = 0;
-    if (note && oldPattern.test(note)) {
-      oldPattern.lastIndex = 0;
-      localStorage.setItem(key, note.replace(oldPattern, "$1" + newNumber));
-    }
-  });
+  // Wspólny kalendarz może zawierać ten sam numer ula z obu pasiek.
+  // Nie zmieniaj automatycznie niejednoznacznych odwołań w notatkach historycznych.
 
   selectedHiveNumber = newNumber;
   const countInput = document.getElementById("hive-card-count");
@@ -6560,7 +6538,7 @@ if ("serviceWorker" in navigator) {
     let checked=null;
     const say=msg=>{report.textContent=msg;};
     function meaningfulKey(k){
-      return /^(pasieka_[12]_\d{2}\.\d{2}\.\d{4}|bee-hive-profiles:|bee-stage6-inventory:|bee-stage6-movements:|bee-finance-records:|bee-hive-deleted:|voice-note:|bee-tasks:|apiary-notes-)/.test(k);
+      return /^((?:pasieka_[12]|shared)_\d{2}\.\d{2}\.\d{4}|bee-hive-profiles:|bee-stage6-inventory:|bee-stage6-movements:|bee-finance-records:|bee-hive-deleted:|voice-note:|bee-tasks:|apiary-notes-)/.test(k);
     }
     function currentMeaningful(){let n=0;for(let i=0;i<localStorage.length;i++)if(meaningfulKey(localStorage.key(i)))n++;return n;}
     function voiceDb(){return new Promise((resolve,reject)=>{const r=indexedDB.open('KalendarzPszczelarski2026',1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('voiceNotes'))r.result.createObjectStore('voiceNotes',{keyPath:'key'});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
@@ -7275,9 +7253,9 @@ window.beeV9=(()=>{
 "use strict";
 const $=id=>document.getElementById(id), status=$("bee-live-status"), panel=$("bee-live-sync");
 const P="bee-live-sync:", FLAG=P+"enabled", BASE=P+"baseline";
-const noteKey=k=>/^(?:(?:pasieka_\d+|default)_)?\d{2}\.\d{2}\.\d{4}$/.test(k);
+const noteKey=k=>/^(?:(?:pasieka_\d+|default|shared)_)?\d{2}\.\d{2}\.\d{4}$/.test(k);
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
-const say=x=>{status.textContent="V9.7 REPAIR 2 | "+new Date().toLocaleTimeString("pl-PL")+" | Auto: "+(running?"WŁ.":"WYŁ.")+"\n"+x;};
+const say=x=>{status.textContent="V9.7 WSPÓLNY KALENDARZ | "+new Date().toLocaleTimeString("pl-PL")+" | Auto: "+(running?"WŁ.":"WYŁ.")+"\n"+x;};
 const refreshNotes=keys=>{
  if(!keys.length)return true;
  try{return window.beeRefreshSyncedNotes(keys)===true;}
@@ -7303,6 +7281,7 @@ function listen(user){
  }catch(e){stopLive();retryAt=Date.now()+120000;say(e.message);}
  },e=>{if(generation!==listenerGeneration)return;stopLive();retryAt=Date.now()+120000;say("Nasłuch Firebase: "+e.message);});
 }
+const guidance=document.createElement("p");guidance.textContent="Wspólny kalendarz: przed pierwszą edycją starych notatek zsynchronizuj oba urządzenia i rozwiąż konflikty. Oryginalne wpisy obu pasiek pozostają w kopii danych. Nagrania są oddzielne.";panel.append(guidance);
 const section=document.createElement("div");section.id="bee-note-conflicts";section.style.cssText="margin-top:12px;max-height:400px;overflow:auto";panel.append(section);
 async function setup(){
  if(db){await auth.authStateReady();return;}
