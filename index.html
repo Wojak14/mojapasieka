@@ -7222,12 +7222,28 @@ window.beeV9=(()=>{
  function add(k,n){const v=stats();v[k]+=n;localStorage.setItem(key,JSON.stringify(v));render();}
  function budget(){const v=stats();if(v.reads>=20000||v.writes>=8000||v.deletes>=8000)throw Error('V9: osiągnięto lokalny próg operacji Firebase. Dane pozostają lokalnie.');}
  function account(uid){if(!uid)throw Error('Zaloguj się do Firebase.');const old=localStorage.getItem(owner);if(old&&old!==uid)throw Error('V9: inne konto Google — synchronizacja zablokowana. Wróć do poprzedniego konta.');if(!old)localStorage.setItem(owner,uid);}
- function sdk(fs,auth){return new Proxy({...fs},{get(t,k){const f=t[k];if(k==='getDocsFromServer'||k==='getDocFromServer')return async(...a)=>{account(auth.currentUser?.uid);budget();const r=await f(...a);add('reads',k==='getDocsFromServer'?Math.max(1,r.size):1);return r;};if(k==='runTransaction')return (db,fn,...args)=>{account(auth.currentUser?.uid);budget();const uid=auth.currentUser.uid;return f(db,tx=>fn(new Proxy(tx,{get(o,m){const v=o[m];if(['get','set','update','delete'].includes(m))return (...a)=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');budget();add(m==='get'?'reads':m==='delete'?'deletes':'writes',1);return v.apply(o,a);};return typeof v==='function'?v.bind(o):v;}})),...args);};return f;}});}
+ // V4: nasłuch kolekcji, wyłącznie migawki potwierdzone przez serwer.
+ const feeds=new Map();let hiddenSince=0;
+ function closeFeed(k,e){if(feeds.get(k)!==e)return;feeds.delete(k);e.stop?.();e.reject?.(Error('Nasłuch wstrzymany — dane lokalne zachowane.'));}
+ function sweep(){if(document.hidden){if(!hiddenSince)hiddenSince=Date.now();}else hiddenSince=0;for(const [k,e] of feeds){let blocked=false;try{budget();}catch(_){blocked=true;}if(blocked||!navigator.onLine||window.beeExitPaused||!e.enabled()||e.auth.currentUser?.uid!==e.uid||(hiddenSince&&Date.now()-hiddenSince>300000))closeFeed(k,e);}render();}
+ setInterval(sweep,5000);window.addEventListener('offline',sweep);document.addEventListener('visibilitychange',sweep);
+ async function collectionRead(fs,auth,col,automatic,enabled,onChange){account(auth.currentUser?.uid);budget();if(!automatic)return fs.getDocsFromServer(col);
+ const uid=auth.currentUser.uid,k=col.path;let e=feeds.get(k);if(e&&e.uid!==uid){closeFeed(k,e);e=null;}
+ if(!e){e={uid,auth,enabled,snap:null,seq:0,stop:null,wait:null,reject:null};feeds.set(k,e);const entry=e;
+ e.wait=new Promise((ok,no)=>{entry.reject=no;entry.stop=fs.onSnapshot(col,{includeMetadataChanges:true},snap=>{if(feeds.get(k)!==entry||auth.currentUser?.uid!==uid)return;if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){entry.snap=null;return;}try{const first=entry.seq===0,changes=snap.docChanges().length; if(first||changes)add('reads',first?Math.max(1,snap.size):changes);budget();entry.snap=snap;entry.seq++;ok(snap);if(!first&&changes&&onChange)onChange();}catch(err){closeFeed(k,entry);}},err=>{closeFeed(k,entry);});});
+ e.wait.catch(()=>{});}
+ if(e.snap)return e.snap;
+ // Brak aktualnej migawki: nie pobieraj całej kolekcji w pętli ani nie używaj cache offline.
+ await Promise.race([e.wait,new Promise((_,no)=>setTimeout(()=>no(Error('Oczekiwanie na nasłuch Firebase.')),15000))]);
+ if(!e.snap)throw Error('Oczekiwanie na potwierdzenie serwera.');return e.snap;
+ }
+ function invalidateFeeds(uid,before){for(const [k,e] of feeds)if(e.uid===uid&&before.get(k)===e.seq)e.snap=null;}
+ function sdk(fs,auth){return new Proxy({...fs},{get(t,k){const f=t[k];if(k==='getDocsFromServer'||k==='getDocFromServer')return async(...a)=>{account(auth.currentUser?.uid);budget();const r=await f(...a);add('reads',k==='getDocsFromServer'?Math.max(1,r.size):1);return r;};if(k==='runTransaction')return (db,fn,...args)=>{account(auth.currentUser?.uid);budget();const uid=auth.currentUser.uid;const before=new Map([...feeds].map(([k,e])=>[k,e.seq]));const touched=new Set();return f(db,tx=>fn(new Proxy(tx,{get(o,m){const v=o[m];if(['get','set','update','delete'].includes(m))return (...a)=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');budget();if(m!=='get'&&a[0]?.parent?.path)touched.add(a[0].parent.path);add(m==='get'?'reads':m==='delete'?'deletes':'writes',1);return v.apply(o,a);};return typeof v==='function'?v.bind(o):v;}})),...args).then(result=>{for(const [k,e] of feeds)if(touched.has(k)&&e.uid===uid&&before.get(k)===e.seq)e.snap=null;return result;});};return f;}});}
  function auto(name,fn){if(window.beeExitPaused||document.hidden||!navigator.onLine||Date.now()-(last[name]||0)<120000)return;last[name]=Date.now();fn();}
  function check(){budget();add('checks',1);}
  function render(){const e=document.getElementById('bee-v9-stats');if(e){const v=stats();e.textContent=`Dzisiaj na tym urządzeniu: odczyty ${v.reads}/20000 | próby zapisów ${v.writes}/8000 | próby usunięć ${v.deletes}/8000 | cykle ${v.checks}. Szacunek, nie licznik rozliczeniowy Firebase.`;}}
  async function storage(){const e=document.getElementById('bee-v9-storage');if(!e)return;let n=0;for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);n+=2*(k.length+(localStorage.getItem(k)||'').length);}let msg='localStorage: około '+Math.round(n/1024)+' KiB.'+(n>3500000?' UWAGA: wykonaj kopię danych.':'');try{const x=await navigator.storage.estimate();if(x.quota){msg+=' Pamięć witryny: '+Math.round(x.usage/x.quota*100)+'%.';if(x.usage/x.quota>.8)msg+=' UWAGA: mało miejsca.';}}catch(e){}e.textContent=msg;}
- window.addEventListener('load',()=>{render();storage();setInterval(storage,120000);});return {account,sdk,auto,check,storage,budget,add};
+ window.addEventListener('load',()=>{render();storage();setInterval(storage,120000);});return {account,sdk,auto,check,storage,budget,add,collectionRead};
 })();
 </script><script type="module" id="bee-live-sync-engine">
 (async()=>{
@@ -7256,7 +7272,7 @@ function listen(user){
  unsubscribe=fs.onSnapshot(fs.collection(db,"users",user.uid,"syncKeys"),{includeMetadataChanges:true},snap=>{
  if(generation!==listenerGeneration||!running||auth.currentUser?.uid!==user.uid)return;
  if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
- try{window.beeV9.add("reads",Math.max(1,liveCloud===null?snap.size:snap.docChanges().filter(c=>c.type!=="removed").length));window.beeV9.budget();
+ try{window.beeV9.add("reads",(liveCloud===null?Math.max(1,snap.size):snap.docChanges().length));window.beeV9.budget();
  const next=new Map();snap.forEach(d=>{const v=d.data();if(typeof v.key==="string"&&noteKey(v.key)&&typeof v.value==="string")next.set(v.key,v.value);});
  liveCloud=next;retryAt=0;queueSync();
  }catch(e){stopLive();retryAt=Date.now()+120000;say(e.message);}
@@ -7389,7 +7405,7 @@ function autoTick(){
  if(busy||Date.now()<retryAt)return;
  if(auth&&liveUid&&auth.currentUser?.uid!==liveUid)stopLive();
  try{window.beeV9.budget();}catch(e){stopLive();say(e.message);return;}
- if(unsubscribe&&liveCloud===null&&Date.now()-listenerStarted>=30000){stopLive();void sync(true).finally(()=>{retryAt=Math.max(retryAt,Date.now()+120000);});return;}
+ if(unsubscribe&&liveCloud===null&&Date.now()-listenerStarted>=30000){stopLive();retryAt=Date.now()+120000;say("Nasłuch oczekuje na serwer — ponowienie za 2 minuty. Ręczna synchronizacja pozostaje dostępna.");return;}
  if(!unsubscribe||(liveCloud!==null&&(pending||JSON.stringify(capture())!==lastLocal)))void sync();
 }
 function arm(){if(timer!==null)clearInterval(timer);timer=setInterval(autoTick,2000);}
@@ -7509,7 +7525,7 @@ async function resolve(c,mode){
  }catch(e){status.textContent="Nie rozwiązano konfliktu: "+(e?.message||e);busy=false;return;}
  busy=false;await sync();
 }
-async function sync(){
+async function sync(automatic=false){
  if(busy)return;
  if(editing()){status.textContent="Zakończ edycję karty przed synchronizacją.";return;}
  if(!navigator.onLine){status.textContent="Offline — karty pozostają zapisane lokalnie.";return;}
@@ -7518,7 +7534,7 @@ async function sync(){
   await setup();const user=auth.currentUser;if(!user)throw Error("Zaloguj się przez Google w panelu Firebase.");
   window.beeV9.account(user.uid);window.beeV9.check();const col=fs.collection(db,"users",user.uid,"hiveSyncKeys");
   const cloud=new Map();let cursor=null;
-  for(let page=0;page<20;page++){
+  if(automatic){const snap=await window.beeV9.collectionRead(fs,auth,col,true,enabled);if(snap.size>6000)throw Error("Zbyt dużo danych kart.");snap.forEach(d=>{const v=d.data();if(valid(v.key)&&typeof v.value==="string")cloud.set(v.key,v.value);});}else for(let page=0;page<20;page++){
    let q=fs.query(col,fs.orderBy(fs.documentId()),fs.limit(300));
    if(cursor)q=fs.query(col,fs.orderBy(fs.documentId()),fs.startAfter(cursor),fs.limit(300));
    const snap=await fs.getDocsFromServer(q);
@@ -7587,7 +7603,7 @@ async function autoCheck(force=false){
  if(window.beeExitPaused||!enabled()||busy||editing()||!navigator.onLine||document.hidden)return;
  if(!force&&!pending&&Date.now()-lastAttempt<120000)return;
  if(Date.now()-lastAttempt<120000)return;
- lastAttempt=Date.now();pending=false;await sync();observed=fingerprint();
+ lastAttempt=Date.now();pending=false;await sync(true);observed=fingerprint();
 }
 window.beeExitModules.hives={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve()};
 $("bee-hive-cloud-run").addEventListener("click",()=>{dirty=false;sync();});
@@ -7627,13 +7643,13 @@ window.beeVoiceRememberDeletion=async(key,blob)=>{
  if(!uid) return;
  localStorage.setItem(journal+uid+':'+key, digest);
 };
-function schedule(){if(document.hidden||!navigator.onLine)return;clearTimeout(timer);timer=setTimeout(()=>window.beeV9.auto("voice",run),1500);}
+function schedule(){if(document.hidden||!navigator.onLine)return;clearTimeout(timer);timer=setTimeout(()=>window.beeV9.auto("voice",()=>run(false,true)),1500);}
 function removeMatching(db,key,record){return new Promise((ok,no)=>{
  const t=db.transaction('voiceNotes','readwrite'),st=t.objectStore('voiceNotes'),q=st.get(key);let removed=false;
  q.onsuccess=()=>{const v=q.result;if(v&&v.updatedAt===record.updatedAt&&v.blob.size===record.blob.size){st.delete(key);removed=true;}};
  t.oncomplete=()=>ok(removed);t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);
 });}
-async function run(resolve=false){
+async function run(resolve=false,automatic=false){
  resolve=resolve===true;
  if(button.disabled){pending=true;return;}
  if(!navigator.onLine){status.textContent='Brak internetu. Nagrania pozostają na urządzeniu.';return;}
@@ -7648,7 +7664,7 @@ async function run(resolve=false){
  const localDb=await window.beeVoiceSyncLocal.open();const local=new Map((await read(localDb)).map(r=>[r.key,r]));
  window.beeV9.account(uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'voiceSyncV1');const remote=new Map();
  if(sender)localStorage.setItem('bee-voice-v3-uid',uid);
- for(const d of (await fs.getDocsFromServer(col)).docs){const m=d.data();if(valid(m.key)&&d.id===await keyHash(m.key))remote.set(m.key,m);}
+ for(const d of (await window.beeV9.collectionRead(fs,auth,col,automatic,()=>true)).docs){const m=d.data();if(valid(m.key)&&d.id===await keyHash(m.key))remote.set(m.key,m);}
  const deleted=new Map();
  if(sender)for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i),prefix=journal+uid+':';if(k.startsWith(prefix))deleted.set(k.slice(prefix.length),localStorage.getItem(k));}
  for(const key of new Set([...local.keys(),...remote.keys(),...deleted.keys()])){
@@ -7716,11 +7732,11 @@ const read=k=>{const a=JSON.parse(localStorage.getItem(k)||'[]');if(!Array.isArr
 const canon=x=>JSON.stringify(x,(_k,v)=>v && typeof v==='object' && !Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const eq=(a,b)=>canon(a)===canon(b);
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
-async function sync(resolve=false){if(busy||!navigator.onLine)return;busy=true;button.disabled=true;document.getElementById("fin-sync-resolve").disabled=true;try{
+async function sync(resolve=false,automaticMode=false){if(busy||!navigator.onLine)return;busy=true;button.disabled=true;document.getElementById("fin-sync-resolve").disabled=true;try{
 if(!db){({auth,db}=await window.beeFirebase.prepare());fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);}await auth.authStateReady();const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się do Firebase.');
 const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');};
 const baseKey='bee-fin-sync-v6:'+uid,base=JSON.parse(localStorage.getItem(baseKey)||'{}');
-window.beeV9.account(uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'financeSyncV6');const snap=await fs.getDocsFromServer(col);guard();const remote=new Map();for(const d of snap.docs){const r=d.data();if(!valid(r.key)||typeof r.id!=='string'||(!r.deleted&&(!r.value||r.value.id!==r.id)))throw Error('Nieprawidłowy wpis w chmurze.');remote.set(JSON.stringify([r.key,r.id]),r);}
+window.beeV9.account(uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'financeSyncV6');const snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled);guard();const remote=new Map();for(const d of snap.docs){const r=d.data();if(!valid(r.key)||typeof r.id!=='string'||(!r.deleted&&(!r.value||r.value.id!==r.id)))throw Error('Nieprawidłowy wpis w chmurze.');remote.set(JSON.stringify([r.key,r.id]),r);}
 const keys=new Set([...Object.keys(localStorage).filter(valid),...Object.keys(base).filter(valid),...Array.from(remote.values(),r=>r.key)]);let sent=0,received=0,same=0,conflicts=[];const panel=document.getElementById("fin-conflicts");panel.replaceChildren();
 for(const k of keys){const initial=localStorage.getItem(k),a=read(k),local=new Map(a.map(x=>[x.id,x])),b=new Map((base[k]||[]).map(x=>[x.id,x.value]));const ids=new Set([...local.keys(),...b.keys(),...Array.from(remote.values()).filter(r=>r.key===k).map(r=>r.id)]);const next=new Map(local),nb=new Map(b);
 for(const id of ids){guard();const l=local.get(id)||null, r=remote.get(JSON.stringify([k,id])),v=r&&!r.deleted?r.value:null,old=b.get(id)||null;const known=b.has(id);if(eq(l,v)){if(l||r||known)nb.set(id,l);same++;continue;}
@@ -7732,7 +7748,7 @@ guard();if(localStorage.getItem(k)!==initial)throw Error('Dane lokalne zmieniły
 if(received&&typeof stage5Render==='function')stage5Render();status.textContent=`Finanse — wysłano: ${sent} | pobrano: ${received} | zgodne: ${same} | konflikty: ${conflicts.length}`+(conflicts.length?'\nZachowano obie wersje: '+conflicts.join('\n'):'');
 }catch(e){status.textContent='Synchronizacja finansów wstrzymana: '+e.message;}finally{busy=false;button.disabled=false;document.getElementById("fin-sync-resolve").disabled=false;}}
 window.beeExitModules.finance={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve()};
-const enabled=()=>localStorage.getItem('bee-fin-auto-v6')==='1';const label=()=>toggle.textContent='Automatyczna synchronizacja finansów: '+(enabled()?'WŁ.':'WYŁ.');button.onclick=()=>sync();document.getElementById("fin-sync-resolve").onclick=()=>sync(true);toggle.onclick=()=>{if(enabled())localStorage.removeItem('bee-fin-auto-v6');else if(confirm('Włączyć synchronizację finansów? Wykonaj kopie danych obu urządzeń.')){localStorage.setItem('bee-fin-auto-v6','1');sync();}label();};label();setInterval(()=>{if(enabled())window.beeV9.auto("finance",sync);},120000);window.addEventListener('online',()=>{if(enabled())window.beeV9.auto("finance",sync);});if(enabled())window.beeV9.auto("finance",sync);
+const enabled=()=>localStorage.getItem('bee-fin-auto-v6')==='1';const label=()=>toggle.textContent='Automatyczna synchronizacja finansów: '+(enabled()?'WŁ.':'WYŁ.');button.onclick=()=>sync();document.getElementById("fin-sync-resolve").onclick=()=>sync(true);toggle.onclick=()=>{if(enabled())localStorage.removeItem('bee-fin-auto-v6');else if(confirm('Włączyć synchronizację finansów? Wykonaj kopie danych obu urządzeń.')){localStorage.setItem('bee-fin-auto-v6','1');sync();}label();};label();setInterval(()=>{if(enabled())window.beeV9.auto("finance",()=>sync(false,true));},120000);window.addEventListener('online',()=>{if(enabled())window.beeV9.auto("finance",()=>sync(false,true));});if(enabled())window.beeV9.auto("finance",()=>sync(false,true));
 })();
 </script>
 <style>#wh-panel button{padding:10px;border:1px solid #c49a20;border-radius:8px;background:#fff1bd;color:#302600;font:inherit;margin:4px;cursor:pointer}#wh-panel pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><section id="wh-panel" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5"><h3>📦 Synchronizacja magazynu</h3><p>Android ↔ Windows. Wspólny stan wszystkich pasiek (stan początkowy pasieki 1). Dawne magazyny pozostałych pasiek pozostają archiwum; ich zapasy nie są sumowane.</p><button id="wh-run" type="button">🔄 Synchronizuj magazyn</button><button id="wh-auto" type="button"></button><button id="wh-resolve" type="button">Rozwiąż konflikt magazynu</button><div id="wh-status" role="status">Oczekiwanie na synchronizację.</div><div id="wh-last" aria-live="polite">Ostatnia udana synchronizacja: —</div><div id="wh-conflicts"></div></section>
@@ -7747,9 +7763,9 @@ function save(id,x){validate(x);const old=types.map(t=>localStorage.getItem(key(
 function refresh(){for(const fn of [typeof s6Render==='function'?s6Render:null,typeof stage5Render==='function'?stage5Render:null,window.beeFeedingRender]){try{if(typeof fn==='function')fn();}catch(e){console.warn('Magazyn: błąd widoku',e);}}}
 const enabled=()=>localStorage.getItem('bee-wh-auto-v7')==='1',label=()=>buttons[2].textContent='Automatyczna synchronizacja magazynu: '+(enabled()?'WŁ.':'WYŁ.');
 function lock(v){busy=v;buttons.forEach(b=>b.disabled=v);}
-async function sync(resolve=false){if(busy)return;if(!navigator.onLine){status.textContent='Offline — dane pozostają lokalnie.';return;}lock(true);panel.replaceChildren();try{
+async function sync(resolve=false,automaticMode=false){if(busy)return;if(!navigator.onLine){status.textContent='Offline — dane pozostają lokalnie.';return;}lock(true);panel.replaceChildren();try{
 if(!db){({auth,db}=await window.beeFirebase.prepare());fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);}await auth.authStateReady();const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się do Firebase.');const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');};
-window.beeV9.account(uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'warehouseSyncV7'),snap=await fs.getDocsFromServer(col);guard();const remote=new Map(snap.docs.map(d=>[d.id,validate(d.data().value)]));const baseKey='bee-wh-base-v7:'+uid,base=JSON.parse(localStorage.getItem(baseKey)||'{}');const ids=new Set([...Object.keys(localStorage).filter(k=>/^bee-stage6-(inventory|movements):/.test(k)).map(k=>k.split(':')[1]),...remote.keys(),...Object.keys(base)]);let sent=0,received=0,same=0,conflicts=0;
+window.beeV9.account(uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'warehouseSyncV7'),snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled,()=>schedule(0));guard();const remote=new Map(snap.docs.map(d=>[d.id,validate(d.data().value)]));const baseKey='bee-wh-base-v7:'+uid,base=JSON.parse(localStorage.getItem(baseKey)||'{}');const ids=new Set([...Object.keys(localStorage).filter(k=>/^bee-stage6-(inventory|movements):/.test(k)).map(k=>k.split(':')[1]),...remote.keys(),...Object.keys(base)]);let sent=0,received=0,same=0,conflicts=0;
 const remember=(id,x)=>{const b=JSON.parse(localStorage.getItem(baseKey)||'{}');b[id]=x;localStorage.setItem(baseKey,JSON.stringify(b));};
 for(const id of ids){if(!valid(id))throw Error('Nieobsługiwany identyfikator pasieki: '+id);guard();const l=read(id),r=remote.get(id),old=base[id],ref=fs.doc(col,id);const check=()=>{guard();if(!eq(read(id),l))throw Error('Magazyn lokalny zmienił się — ponów.');};
 async function apply(choice,backup=false){check();const chosen=choice==='local'?l:r;if(!chosen)throw Error('Brak wersji w chmurze.');if(backup)localStorage.setItem('bee-wh-conflict-backup:'+uid+':'+id+':'+Date.now(),JSON.stringify({local:l,cloud:r||null}));await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);check();if(d.exists()!==!!r||(r&&!eq(d.data().value,r)))throw Error('Magazyn w chmurze zmienił się — ponów.');if(choice==='local'){if(new TextEncoder().encode(JSON.stringify(l)).length>750000)throw Error('Magazyn przekracza bezpieczny próg 750 kB. Dane lokalne zachowane.');tx.set(ref,{value:l});}});check();if(choice==='cloud')save(id,chosen);remember(id,chosen);if(choice==='cloud')refresh();}
@@ -7762,7 +7778,7 @@ conflicts++;const box=document.createElement('div'),pre=document.createElement('
 }catch(e){status.textContent='Synchronizacja magazynu wstrzymana: '+e.message;}finally{lock(false);if(pending){pending=false;schedule(3000);}}}
 window.beeExitModules.warehouse={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve()};
 function allowed(){return enabled()&&!document.hidden&&!window.beeExitPaused&&navigator.onLine;}
-function automatic(){if(!allowed())return;if(busy){pending=true;return;}sync();}
+function automatic(){if(!allowed())return;if(busy){pending=true;return;}sync(false,true);}
 function schedule(delay=3000){if(!allowed())return;clearTimeout(timer);timer=setTimeout(()=>{timer=null;automatic();},delay);}
 buttons[0].onclick=()=>sync();buttons[1].onclick=()=>sync(true);buttons[2].onclick=()=>{if(enabled()){localStorage.removeItem('bee-wh-auto-v7');clearTimeout(timer);pending=false;}else if(confirm('Włączyć automatyczną synchronizację magazynu? Najpierw wykonaj kopie danych.')){localStorage.setItem('bee-wh-auto-v7','1');schedule(0);}label();};label();
 setInterval(automatic,120000);window.addEventListener('bee-warehouse-changed',()=>schedule());window.addEventListener('storage',e=>{if(e.key&&/^bee-stage6-(inventory|movements):/.test(e.key))schedule();});window.addEventListener('online',()=>schedule(0));document.addEventListener('visibilitychange',()=>schedule(0));schedule(0);
@@ -7776,11 +7792,11 @@ const read=k=>{const a=JSON.parse(localStorage.getItem(k)||'[]');if(!Array.isArr
 const canon=x=>JSON.stringify(x,(_k,v)=>v && typeof v==='object' && !Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const eq=(a,b)=>canon(a)===canon(b);
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
-async function sync(resolve=false){if(busy)return;if(!navigator.onLine){status.textContent="Offline — zadania pozostają lokalnie.";return;}busy=true;button.disabled=true;document.getElementById("task-sync-resolve").disabled=true;try{
+async function sync(resolve=false,automaticMode=false){if(busy)return;if(!navigator.onLine){status.textContent="Offline — zadania pozostają lokalnie.";return;}busy=true;button.disabled=true;document.getElementById("task-sync-resolve").disabled=true;try{
 if(!db){({auth,db}=await window.beeFirebase.prepare());fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);}await auth.authStateReady();const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się do Firebase.');
 const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');};
 const baseKey='bee-task-sync-v8:'+uid,base=JSON.parse(localStorage.getItem(baseKey)||'{}');
-window.beeV9.account(uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'tasksSyncV8');const snap=await fs.getDocsFromServer(col);guard();const remote=new Map();for(const d of snap.docs){const r=d.data();if(!valid(r.key)||typeof r.id!=='string'||(!r.deleted&&(!r.value||r.value.id!==r.id)))throw Error('Nieprawidłowy wpis w chmurze.');remote.set(JSON.stringify([r.key,r.id]),r);}
+window.beeV9.account(uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'tasksSyncV8');const snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled);guard();const remote=new Map();for(const d of snap.docs){const r=d.data();if(!valid(r.key)||typeof r.id!=='string'||(!r.deleted&&(!r.value||r.value.id!==r.id)))throw Error('Nieprawidłowy wpis w chmurze.');remote.set(JSON.stringify([r.key,r.id]),r);}
 const keys=new Set([...Object.keys(localStorage).filter(valid),...Object.keys(base).filter(valid),...Array.from(remote.values(),r=>r.key)]);let sent=0,received=0,same=0,conflicts=[];const panel=document.getElementById("task-conflicts");panel.replaceChildren();
 for(const k of keys){const initial=localStorage.getItem(k),a=read(k),local=new Map(a.map(x=>[x.id,x])),b=new Map((base[k]||[]).map(x=>[x.id,x.value]));const ids=new Set([...local.keys(),...b.keys(),...Array.from(remote.values()).filter(r=>r.key===k).map(r=>r.id)]);const next=new Map(local),nb=new Map(b);
 for(const id of ids){guard();const l=local.get(id)||null, r=remote.get(JSON.stringify([k,id])),v=r&&!r.deleted?r.value:null,old=b.get(id)||null;const known=b.has(id);if(eq(l,v)){if(l||r||known)nb.set(id,l);same++;continue;}
@@ -7792,11 +7808,11 @@ guard();if(localStorage.getItem(k)!==initial)throw Error('Dane lokalne zmieniły
 if(received&&typeof window.beeRenderTasks==='function')window.beeRenderTasks();status.textContent=`Lista prac — wysłano: ${sent} | pobrano: ${received} | zgodne: ${same} | konflikty: ${conflicts.length}`+(conflicts.length?'\nZachowano obie wersje: '+conflicts.join('\n'):'');
 }catch(e){status.textContent='Synchronizacja listy prac wstrzymana: '+e.message;}finally{busy=false;button.disabled=false;document.getElementById("task-sync-resolve").disabled=false;}}
 window.beeExitModules.tasks={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve()};
-const enabled=()=>localStorage.getItem('bee-task-auto-v8')==='1';const label=()=>toggle.textContent='Automatyczna synchronizacja listy prac: '+(enabled()?'WŁ.':'WYŁ.');button.onclick=()=>sync();document.getElementById("task-sync-resolve").onclick=()=>sync(true);toggle.onclick=()=>{if(enabled())localStorage.removeItem('bee-task-auto-v8');else if(confirm('Włączyć synchronizację listy prac? Wykonaj kopie danych obu urządzeń.')){localStorage.setItem('bee-task-auto-v8','1');sync();}label();};label();setInterval(()=>{if(enabled())window.beeV9.auto("tasks",sync);},120000);window.addEventListener('online',()=>{if(enabled())window.beeV9.auto("tasks",sync);});document.addEventListener('visibilitychange',()=>{if(enabled())window.beeV9.auto("tasks",sync);});if(enabled())window.beeV9.auto("tasks",sync);
+const enabled=()=>localStorage.getItem('bee-task-auto-v8')==='1';const label=()=>toggle.textContent='Automatyczna synchronizacja listy prac: '+(enabled()?'WŁ.':'WYŁ.');button.onclick=()=>sync();document.getElementById("task-sync-resolve").onclick=()=>sync(true);toggle.onclick=()=>{if(enabled())localStorage.removeItem('bee-task-auto-v8');else if(confirm('Włączyć synchronizację listy prac? Wykonaj kopie danych obu urządzeń.')){localStorage.setItem('bee-task-auto-v8','1');sync();}label();};label();setInterval(()=>{if(enabled())window.beeV9.auto("tasks",()=>sync(false,true));},120000);window.addEventListener('online',()=>{if(enabled())window.beeV9.auto("tasks",()=>sync(false,true));});document.addEventListener('visibilitychange',()=>{if(enabled())window.beeV9.auto("tasks",()=>sync(false,true));});if(enabled())window.beeV9.auto("tasks",()=>sync(false,true));
 })();
 </script>
 
-<details id="bee-compact-diagnostics" style="margin:12px;padding:10px;border:1px solid #d9bd63;border-radius:8px"><summary>V9 OPTIMAL — diagnostyka synchronizacji</summary><p id="bee-v9-stats"></p><p id="bee-v9-storage"></p><p>Pozostałe moduły: automatyczne sprawdzanie co 120 sekund. Notatki: LIVE SYNC w aktywnej aplikacji. Limity lokalne nie obejmują innych urządzeń ani wszystkich operacji Firebase.</p></details><style>@media(max-width:520px){#bee-mobile-bar.bee-bar-expanded{max-height:65vh!important;overflow-y:auto!important}} @media(min-width:521px){#bee-mobile-bar.bee-bar-expanded{max-height:80vh!important;overflow-y:auto!important}}</style>
+<details id="bee-compact-diagnostics" style="margin:12px;padding:10px;border:1px solid #d9bd63;border-radius:8px"><summary>V9 OPTIMAL — diagnostyka synchronizacji</summary><p id="bee-v9-stats"></p><p id="bee-v9-storage"></p><p>V4: nasłuch zmian wszystkich sześciu modułów; lokalne porównanie co 120 sekund (notatki co 2 sekundy, magazyn także po zmianie). Ręczne sprawdzanie pobiera dane z serwera. Limity nie zostały wyzerowane. Limity lokalne nie obejmują innych urządzeń ani wszystkich operacji Firebase.</p></details><style>@media(max-width:520px){#bee-mobile-bar.bee-bar-expanded{max-height:65vh!important;overflow-y:auto!important}} @media(min-width:521px){#bee-mobile-bar.bee-bar-expanded{max-height:80vh!important;overflow-y:auto!important}}</style>
 <script>
 (function(){
  const colors=[['Niebieski','#2474c6'],['Biały','#ffffff'],['Żółty','#f4cf24'],['Czerwony','#d73535'],['Zielony','#36934b']];
