@@ -2274,6 +2274,33 @@ font-weight:bold;
       <div class="hive-toolbar"><button type="button" id="bee-fi-action-save">📋 Zapisz operację</button></div>
       <div id="bee-fi-action-history" aria-live="polite"></div>
     </section>
+    <h4 id="bee-hive-event-heading" class="hive-section-title">➕ Dodaj przegląd / zdarzenie</h4>
+    <div class="hive-fields">
+      <label>Data
+        <input type="date" id="hive-event-date" value="2026-11-10">
+      </label>
+      <label>Rodzaj zdarzenia
+        <select id="hive-event-type">
+          <option value="przegląd">Przegląd</option>
+          <option value="karmienie">Karmienie</option>
+          <option value="leczenie">Leczenie</option>
+          <option value="miodobranie">Miodobranie</option>
+          <option value="kontrola matki">Kontrola matki</option>
+          <option value="kontrola zdrowotna">Kontrola zdrowotna</option>
+          <option value="ocena warrozy">Pomiar / ocena warrozy</option>
+          <option value="wymiana matki">Wymiana matki</option>
+          <option value="rójka">Obserwacja rojowa</option>
+          <option value="inne">Inne</option>
+        </select>
+      </label>
+    </div>
+    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px;">Opis zdarzenia
+      <textarea id="hive-event-notes" rows="3" placeholder="Co zauważono lub wykonano?"></textarea>
+    </label>
+    <div class="hive-toolbar">
+      <button type="button" id="hive-event-save">📅 Zapisz zdarzenie i połącz z kalendarzem</button>
+    </div>
+
     <section id="bee-voice-inspection" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5">
       <h4 style="margin:0 0 8px">🎙️ Głosowy przegląd ula</h4>
       <p style="font-size:13px;margin:0 0 9px">Najpierw wybierz kartę ula. Powiedz np. „ul 28, matka widziana, czerw 4 ramki, gniazdo 10 ramek”. Sprawdź i zatwierdź rozpoznany tekst przed zapisaniem.</p>
@@ -2317,33 +2344,6 @@ font-weight:bold;
       <div id="bee-growth-table" style="overflow-x:auto;margin-top:8px"></div>
       <p style="font-size:12px;color:#665a40">Na wykresie uwzględniane są tylko wpisy z jednoznaczną liczbą ramek, np. „4 ramki” lub „4”. Opisy słowne pozostają w historii przeglądów.</p>
     </section>
-    <h4 class="hive-section-title">➕ Dodaj przegląd / zdarzenie</h4>
-    <div class="hive-fields">
-      <label>Data
-        <input type="date" id="hive-event-date" value="2026-11-10">
-      </label>
-      <label>Rodzaj zdarzenia
-        <select id="hive-event-type">
-          <option value="przegląd">Przegląd</option>
-          <option value="karmienie">Karmienie</option>
-          <option value="leczenie">Leczenie</option>
-          <option value="miodobranie">Miodobranie</option>
-          <option value="kontrola matki">Kontrola matki</option>
-          <option value="kontrola zdrowotna">Kontrola zdrowotna</option>
-          <option value="ocena warrozy">Pomiar / ocena warrozy</option>
-          <option value="wymiana matki">Wymiana matki</option>
-          <option value="rójka">Obserwacja rojowa</option>
-          <option value="inne">Inne</option>
-        </select>
-      </label>
-    </div>
-    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px;">Opis zdarzenia
-      <textarea id="hive-event-notes" rows="3" placeholder="Co zauważono lub wykonano?"></textarea>
-    </label>
-    <div class="hive-toolbar">
-      <button type="button" id="hive-event-save">📅 Zapisz zdarzenie i połącz z kalendarzem</button>
-    </div>
-
     <details id="feed-pro" style="margin:12px 0;padding:10px;border:1px solid #dfc477;border-radius:8px;background:#fff8e1"></details>
     <h4 class="hive-section-title">👑 Matka pszczela — ewidencja i wymiana</h4>
     <div class="hive-fields">
@@ -2551,6 +2551,7 @@ font-weight:bold;
 <button type="button" id="s6-quick-top">⬆ Góra</button>
 <button type="button" id="s6-quick-analytics">📊 Analityka</button>
 <button type="button" id="s6-quick-apiary">🐝 Zmień pasiekę</button>
+<button type="button" id="s6-quick-event">➕ Dodaj przegląd / zdarzenie</button>
 <button type="button" id="s6-quick-income">💰 Dodaj przychód</button>
 <button type="button" id="s6-quick-today">📅 Dziś</button>
 <button type="button" id="s6-quick-feeding">🥣 Gospodarka pokarmowa rodziny pszczelej</button>
@@ -2611,6 +2612,13 @@ font-weight:bold;
       case 's6-quick-stock':goTo('bee-stage6-panel');break;
       case 's6-quick-analytics':goTo('bee-stage5-panel');break;
       case 's6-quick-hives':goTo('hive-management');break;
+      case 's6-quick-event':{
+        var heading=document.getElementById('bee-hive-event-heading');
+        if(!heading || typeof selectedHiveNumber==='undefined' || !selectedHiveNumber || !heading.getClientRects().length || (typeof beeHiveBelongsHere==='function' && !beeHiveBelongsHere(Number(selectedHiveNumber))) || (typeof getDeletedHiveNumbers==='function' && getDeletedHiveNumbers().has(Number(selectedHiveNumber)))){
+          goTo('hive-management');alert('Najpierw wybierz kartę ula.');break;
+        }
+        goTo('bee-hive-event-heading');break;
+      }
       case 's6-quick-feeding':{
         var panel=document.getElementById('feed-pro');
         if(!panel || typeof selectedHiveNumber==='undefined' || !selectedHiveNumber || !panel.getClientRects().length){goTo('hive-management');alert('Najpierw wybierz kartę ula.');break;}
@@ -7925,6 +7933,36 @@ async function run(force=false){if(busy)return;busy=true;make.disabled=true;let 
 make.onclick=()=>run(true);download.onclick=async()=>{let db;download.disabled=true;try{db=await open();const item=(await list(db)).find(x=>String(x.id)===select.value);if(!item)throw Error('Nie znaleziono kopii');const voice=[];for(const v of item.voice){const bytes=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));voice.push({key:v.key,dateKey:v.dateKey||'',mimeType:v.mimeType||v.blob.type||'audio/webm',updatedAt:v.updatedAt||'',base64:btoa(binary)});}const data={format:'bee-assistant-pro-backup',version:1,createdAt:new Date(item.id).toISOString(),storage:item.storage,voice};const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='BEE_AUTO_'+new Date(item.id).toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),120000);status.textContent='Przygotowano plik. Sprawdź folder pobranych plików.';}catch(e){status.textContent='Błąd eksportu: '+e.message;}finally{db?.close();download.disabled=false;}};
 setTimeout(()=>run(),15000);setInterval(()=>{if(!document.hidden)run();},300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)run();});
 };if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();})();
+</script>
+<script id="bee-menu-complete">
+(function(){
+ const items=[["bee-add-apiary", "➕ Dodaj pasiekę"], ["bee-weather-refresh", "🔄 Odśwież pogodę"], ["gps-toggle", "📍 GPS: OFF"], ["hive-card-count-save", "Zastosuj"], ["hive-add-card", "➕ Dodaj kartę ula"], ["hive-save-gps", "📍 Zapisz GPS dla wybranego ula"], ["hive-clear-gps", "Usuń lokalizację wybranego ula"], ["hive-map-fit", "Pokaż wszystkie ule"], ["bee-health-score-refresh", "🔄 Odśwież ocenę rodzin"], ["hive-renumber-save", "Zmień numer"], ["hive-profile-save", "💾 Zapisz kartę"], ["bee-move-hive", "🚚 Przenieś ul do innej pasieki"], ["hive-delete-card", "🗑️ Usuń kartę ula"], ["bee-fi-save", "💾 Zapisz stan ramek i zapasów"], ["bee-fi-action-save", "📋 Zapisz operację"], ["hive-event-save", "📅 Zapisz zdarzenie i połącz z kalendarzem"], ["bee-voice-start", "🎤 Rozpocznij dyktowanie"], ["bee-voice-stop", "⏹ Zatrzymaj"], ["bee-voice-clear", "🗑️ Usuń notatkę głosową"], ["bee-voice-preview", "🔍 Sprawdź wpis"], ["bee-voice-confirm", "✅ Zatwierdź i zapisz przegląd"], ["bee-vm-save", "💾 Zapisz pomiar warrozy"], ["bee-growth-refresh", "🔄 Odśwież wykres"], ["queen-event-save", "💾 Zapisz zdarzenie matki"], ["split-save", "➕ Zapisz utworzenie odkładu"], ["harvest-save", "🍯 Zapisz miodobranie"], ["bee-inspection-save", "💾 Zapisz przegląd"], ["bee-inspection-cancel", "✖ Anuluj edycję"], ["stage5-rec-prev", "❮ Poprzednia"], ["stage5-rec-next", "Następna ❯"], ["stage5-save", "Zapisz wpis finansowy"], ["stage5-export-csv", "Pobierz rejestr finansowy CSV"], ["stage5-export-report", "Pobierz raport sezonu TXT"], ["s6-add", "Zapisz pozycję"], ["s6-export", "Eksportuj magazyn CSV"], ["s6-move-save", "Zapisz operację magazynową"], ["s6-qr-generate", "🔳 Generuj kod QR"], ["s6-qr-print", "🖨️ Drukuj kod QR"], ["s6-wake", "Włącz podtrzymanie ekranu"], ["s6-vibrate", "Test wibracji"], ["bee-task-save", "➕ Dodaj zadanie"], ["bee-task-cancel", "✖ Anuluj edycję"], ["bee-task-export-all", "📅 Eksportuj wszystkie terminy (.ics)"], ["bee-compact-toggle", "🔄 Pokaż panele synchronizacji ▼"], ["bee-backup-export", "⬇ Pobierz pełną kopię"], ["bee-backup-share", "📤 Udostępnij / Zapisz kopię (Android)"], ["bee-backup-import", "⬆ Przywróć brakujące dane"], ["task-sync-run", "🔄 Synchronizuj listę prac"], ["task-sync-auto", "Automatyczna synchronizacja listy prac"], ["task-sync-resolve", "Rozwiąż konflikt zadania"], ["bee-live-enable", "Włącz synchronizację notatek"], ["bee-live-disable", "Wyłącz synchronizację notatek"], ["bee-live-check", "Synchronizuj notatki teraz"], ["bee-hive-cloud-run", "🔄 Synchronizuj karty uli"], ["bee-hive-cloud-auto", "Automatyczna synchronizacja kart uli"], ["bee-voice-sync-run", "🔄 Synchronizuj notatki głosowe"], ["bee-voice-resolve", "Rozwiąż konflikt nagrania"], ["fin-sync-run", "🔄 Synchronizuj finanse"], ["fin-sync-auto", "Automatyczna synchronizacja finansów"], ["fin-sync-resolve", "Rozwiąż konflikt finansowy"], ["wh-run", "🔄 Synchronizuj magazyn"], ["wh-auto", "Automatyczna synchronizacja magazynu"], ["wh-resolve", "Rozwiąż konflikt magazynu"], ["bee-archive-open", "📅 Archiwum kalendarza"]];
+ const init=()=>{
+ const bar=document.getElementById('bee-mobile-bar'),toggle=document.getElementById('bee-bar-toggle');if(!bar||!toggle)return;
+ const norm=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+ const seen=new Set(Array.from(bar.querySelectorAll('button'),b=>norm(b.textContent)));
+ function add(label,resolve,context=false){
+ if(!label||seen.has(norm(label)))return;seen.add(norm(label));
+ const b=document.createElement('button');b.type='button';b.textContent=label;
+ b.addEventListener('click',()=>{
+ bar.classList.remove('bee-bar-expanded');toggle.setAttribute('aria-expanded','false');toggle.textContent='☰ Menu';
+ const target=resolve();if(!target){alert('Najpierw otwórz odpowiednią sekcję lub wybierz ul.');return;}
+ if(target.closest('#bee-compact-task,#bee-compact-fin,#bee-live-sync,#bee-hive-cloud-sync,#bee-voice-cloud,#wh-panel'))window.beeCompactOpen?.();
+ for(let p=target.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+ if(!target.getClientRects().length){alert('Ta czynność nie jest obecnie dostępna. Wybierz odpowiednią kartę lub tryb.');return;}
+ target.scrollIntoView({block:'center',behavior:'auto'});
+ if(target.disabled){alert('Przycisk jest obecnie nieaktywny.');return;}
+ if(context){target.focus();return;}target.click();
+ });bar.insertBefore(b,toggle);
+ }
+ for(const [id,label] of items)add(label,()=>document.getElementById(id),/save|delete|clear|renumber|resolve|cancel|import|confirm|move-hive/i.test(id));
+ add('Zapisz notatkę',()=>Array.from(document.querySelectorAll('button[onclick^="saveNote("]')).find(b=>b.getClientRects().length&&b.closest('[id^="day-note-box"]')?.querySelector('textarea')===document.activeElement)||Array.from(document.querySelectorAll('button[onclick^="saveNote("]')).find(b=>b.getClientRects().length),true);
+ for(const [action,label] of [['przegląd','🔍 Przegląd'],['miodobranie','🫙 Miodobranie'],['karmienie','🥣 Karmienie'],['leczenie','💊 Leczenie'],['rój','🐝 Rój']])add(label,()=>Array.from(document.querySelectorAll('#quick-buttons button')).find(b=>b.getAttribute('onclick')===`addQuick('${action}')`),true);
+ for(const label of ['Utwórz kopię teraz','Pobierz wybraną kopię'])add(label,()=>Array.from(document.querySelectorAll('#bee-backup-panel button')).find(b=>b.textContent.trim()===label));
+ for(const [sel,label] of [['[data-f="save"]','Zapisz dawkę'],['[data-f="cancel"]','Anuluj edycję dawki'],['[data-f="plan"]','Zapisz ocenę i plan']])add(label,()=>document.querySelector(sel),true);
+ };
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
 </script>
 </body>
 </html>
