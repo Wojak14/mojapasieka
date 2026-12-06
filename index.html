@@ -2134,6 +2134,33 @@ font-weight:bold;
   <div id="hive-card-list" aria-live="polite"></div>
   <div id="hive-editor">
     <h4 id="hive-editor-title" style="margin:0 0 9px;">Karta ula 1</h4>
+    <h4 class="hive-section-title">➕ Dodaj przegląd / zdarzenie</h4>
+    <div class="hive-fields">
+      <label>Data
+        <input type="date" id="hive-event-date" value="2026-11-10">
+      </label>
+      <label>Rodzaj zdarzenia
+        <select id="hive-event-type">
+          <option value="przegląd">Przegląd</option>
+          <option value="karmienie">Karmienie</option>
+          <option value="leczenie">Leczenie</option>
+          <option value="miodobranie">Miodobranie</option>
+          <option value="kontrola matki">Kontrola matki</option>
+          <option value="kontrola zdrowotna">Kontrola zdrowotna</option>
+          <option value="ocena warrozy">Pomiar / ocena warrozy</option>
+          <option value="wymiana matki">Wymiana matki</option>
+          <option value="rójka">Obserwacja rojowa</option>
+          <option value="inne">Inne</option>
+        </select>
+      </label>
+    </div>
+    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px;">Opis zdarzenia
+      <textarea id="hive-event-notes" rows="3" placeholder="Co zauważono lub wykonano?"></textarea>
+    </label>
+    <div class="hive-toolbar">
+      <button type="button" id="hive-event-save">📅 Zapisz zdarzenie i połącz z kalendarzem</button>
+    </div>
+
     <div class="hive-toolbar">
   <label for="hive-new-number">Numer karty ula:</label>
   <input
@@ -2317,33 +2344,6 @@ font-weight:bold;
       <div id="bee-growth-table" style="overflow-x:auto;margin-top:8px"></div>
       <p style="font-size:12px;color:#665a40">Na wykresie uwzględniane są tylko wpisy z jednoznaczną liczbą ramek, np. „4 ramki” lub „4”. Opisy słowne pozostają w historii przeglądów.</p>
     </section>
-    <h4 class="hive-section-title">➕ Dodaj przegląd / zdarzenie</h4>
-    <div class="hive-fields">
-      <label>Data
-        <input type="date" id="hive-event-date" value="2026-11-10">
-      </label>
-      <label>Rodzaj zdarzenia
-        <select id="hive-event-type">
-          <option value="przegląd">Przegląd</option>
-          <option value="karmienie">Karmienie</option>
-          <option value="leczenie">Leczenie</option>
-          <option value="miodobranie">Miodobranie</option>
-          <option value="kontrola matki">Kontrola matki</option>
-          <option value="kontrola zdrowotna">Kontrola zdrowotna</option>
-          <option value="ocena warrozy">Pomiar / ocena warrozy</option>
-          <option value="wymiana matki">Wymiana matki</option>
-          <option value="rójka">Obserwacja rojowa</option>
-          <option value="inne">Inne</option>
-        </select>
-      </label>
-    </div>
-    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px;">Opis zdarzenia
-      <textarea id="hive-event-notes" rows="3" placeholder="Co zauważono lub wykonano?"></textarea>
-    </label>
-    <div class="hive-toolbar">
-      <button type="button" id="hive-event-save">📅 Zapisz zdarzenie i połącz z kalendarzem</button>
-    </div>
-
     <details id="feed-pro" style="margin:12px 0;padding:10px;border:1px solid #dfc477;border-radius:8px;background:#fff8e1"></details>
     <h4 class="hive-section-title">👑 Matka pszczela — ewidencja i wymiana</h4>
     <div class="hive-fields">
