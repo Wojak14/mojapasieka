@@ -2274,33 +2274,6 @@ font-weight:bold;
       <div class="hive-toolbar"><button type="button" id="bee-fi-action-save">📋 Zapisz operację</button></div>
       <div id="bee-fi-action-history" aria-live="polite"></div>
     </section>
-    <h4 id="bee-hive-event-heading" class="hive-section-title">➕ Dodaj przegląd / zdarzenie</h4>
-    <div class="hive-fields">
-      <label>Data
-        <input type="date" id="hive-event-date" value="2026-11-10">
-      </label>
-      <label>Rodzaj zdarzenia
-        <select id="hive-event-type">
-          <option value="przegląd">Przegląd</option>
-          <option value="karmienie">Karmienie</option>
-          <option value="leczenie">Leczenie</option>
-          <option value="miodobranie">Miodobranie</option>
-          <option value="kontrola matki">Kontrola matki</option>
-          <option value="kontrola zdrowotna">Kontrola zdrowotna</option>
-          <option value="ocena warrozy">Pomiar / ocena warrozy</option>
-          <option value="wymiana matki">Wymiana matki</option>
-          <option value="rójka">Obserwacja rojowa</option>
-          <option value="inne">Inne</option>
-        </select>
-      </label>
-    </div>
-    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px;">Opis zdarzenia
-      <textarea id="hive-event-notes" rows="3" placeholder="Co zauważono lub wykonano?"></textarea>
-    </label>
-    <div class="hive-toolbar">
-      <button type="button" id="hive-event-save">📅 Zapisz zdarzenie i połącz z kalendarzem</button>
-    </div>
-
     <section id="bee-voice-inspection" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5">
       <h4 style="margin:0 0 8px">🎙️ Głosowy przegląd ula</h4>
       <p style="font-size:13px;margin:0 0 9px">Najpierw wybierz kartę ula. Powiedz np. „ul 28, matka widziana, czerw 4 ramki, gniazdo 10 ramek”. Sprawdź i zatwierdź rozpoznany tekst przed zapisaniem.</p>
@@ -2344,6 +2317,33 @@ font-weight:bold;
       <div id="bee-growth-table" style="overflow-x:auto;margin-top:8px"></div>
       <p style="font-size:12px;color:#665a40">Na wykresie uwzględniane są tylko wpisy z jednoznaczną liczbą ramek, np. „4 ramki” lub „4”. Opisy słowne pozostają w historii przeglądów.</p>
     </section>
+    <h4 class="hive-section-title">➕ Dodaj przegląd / zdarzenie</h4>
+    <div class="hive-fields">
+      <label>Data
+        <input type="date" id="hive-event-date" value="2026-11-10">
+      </label>
+      <label>Rodzaj zdarzenia
+        <select id="hive-event-type">
+          <option value="przegląd">Przegląd</option>
+          <option value="karmienie">Karmienie</option>
+          <option value="leczenie">Leczenie</option>
+          <option value="miodobranie">Miodobranie</option>
+          <option value="kontrola matki">Kontrola matki</option>
+          <option value="kontrola zdrowotna">Kontrola zdrowotna</option>
+          <option value="ocena warrozy">Pomiar / ocena warrozy</option>
+          <option value="wymiana matki">Wymiana matki</option>
+          <option value="rójka">Obserwacja rojowa</option>
+          <option value="inne">Inne</option>
+        </select>
+      </label>
+    </div>
+    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px;">Opis zdarzenia
+      <textarea id="hive-event-notes" rows="3" placeholder="Co zauważono lub wykonano?"></textarea>
+    </label>
+    <div class="hive-toolbar">
+      <button type="button" id="hive-event-save">📅 Zapisz zdarzenie i połącz z kalendarzem</button>
+    </div>
+
     <details id="feed-pro" style="margin:12px 0;padding:10px;border:1px solid #dfc477;border-radius:8px;background:#fff8e1"></details>
     <h4 class="hive-section-title">👑 Matka pszczela — ewidencja i wymiana</h4>
     <div class="hive-fields">
@@ -7888,14 +7888,14 @@ body #bee-mobile-bar #bee-bar-toggle {
 }
 </style>
 <style>body #bee-mobile-bar #bee-exit-app{background:#c62828!important;color:white!important}#bee-exit-screen{position:fixed;inset:0;z-index:2147483647;background:#fffdf5;color:#302600;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center}#bee-exit-screen[hidden]{display:none!important}#bee-exit-screen button{padding:12px;margin:8px;border:0;border-radius:8px;background:#fbc02d;color:#302600;font-weight:bold}</style>
-<div id="bee-exit-screen" hidden role="dialog" aria-modal="true" aria-labelledby="bee-exit-title"><div><h2 id="bee-exit-title">🐝 BEE ASSISTANT PRO</h2><p id="bee-exit-status" role="status"></p><button type="button" id="bee-exit-resume">Wróć do aplikacji</button></div></div>
+<div id="bee-exit-screen" hidden role="dialog" aria-modal="true" aria-labelledby="bee-exit-title"><div><h2 id="bee-exit-title">🐝 BEE ASSISTANT PRO</h2><p id="bee-exit-status" role="status"></p><button type="button" id="bee-exit-resume">Wróć do aplikacji</button><button type="button" id="bee-exit-close" hidden>Zamknij okno</button></div></div>
 <script>
-(()=>{const $=id=>document.getElementById(id), screen=$('bee-exit-screen'), status=$('bee-exit-status'), resume=$('bee-exit-resume');let exiting=false;
+(()=>{const $=id=>document.getElementById(id), screen=$('bee-exit-screen'), status=$('bee-exit-status'), close=$('bee-exit-close'), resume=$('bee-exit-resume');let exiting=false;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 $('bee-exit-app').addEventListener('click',async()=>{if(exiting)return;if((typeof activeVoiceRecorder!=='undefined'&&activeVoiceRecorder&&activeVoiceRecorder.state!=='inactive')||window.beeExitVoiceSaving){alert('Najpierw zakończ nagrywanie i poczekaj na zapis.');return;}if(!confirm('Czy na pewno chcesz wyjść? Zapisz wcześniej wszystkie edytowane formularze.'))return;
-exiting=true;screen.hidden=false;resume.disabled=true;status.textContent='Zatrzymywanie skanera i oczekiwanie na synchronizację…';
-try{status.textContent='Tworzenie lokalnej kopii bezpieczeństwa…';if(typeof window.beeSafeExitBackup!=='function'||await window.beeSafeExitBackup()!==true)throw Error('Nie potwierdzono lokalnej kopii. Wróć do aplikacji i ponów próbę.');window.beeExitPaused=true;if(typeof s6StopScan==='function')await s6StopScan();const modules=Object.values(window.beeExitModules||{});const wait=async()=>{const end=Date.now()+30000;while(modules.some(m=>m.busy())){if(Date.now()>end)throw Error('Synchronizacja nadal trwa. Wróć do aplikacji i spróbuj później.');await sleep(200);}};await wait();if(navigator.onLine){status.textContent='Próba końcowej synchronizacji…';await Promise.race([(async()=>{for(const m of modules){if(!window.beeExitPaused)return;await m.run();}await wait();})(),sleep(45000).then(()=>{throw Error('Nie potwierdzono zakończenia synchronizacji. Wróć i sprawdź jej status.');})]);}status.textContent=navigator.onLine?'Praca zakończona. Lokalna kopia bezpieczeństwa została zapisana. Wykonano próbę synchronizacji.':'Praca zakończona w trybie offline. Lokalna kopia bezpieczeństwa została zapisana.';window.beeSafeExitAuthorized=true;try{window.close();}catch(_){}}catch(e){status.textContent=e.message; }finally{resume.disabled=false;resume.focus();}});
-resume.onclick=()=>{window.beeSafeExitAuthorized=false;window.beeExitPaused=false;exiting=false;screen.hidden=true; $('bee-bar-toggle').focus();};;})();
+exiting=true;window.beeExitPaused=true;screen.hidden=false;resume.disabled=true;close.hidden=true;status.textContent='Zatrzymywanie skanera i oczekiwanie na synchronizację…';
+try{if(typeof s6StopScan==='function')await s6StopScan();const modules=Object.values(window.beeExitModules||{});const wait=async()=>{const end=Date.now()+30000;while(modules.some(m=>m.busy())){if(Date.now()>end)throw Error('Synchronizacja nadal trwa. Wróć do aplikacji i spróbuj później.');await sleep(200);}};await wait();if(navigator.onLine){status.textContent='Próba końcowej synchronizacji…';await Promise.race([(async()=>{for(const m of modules){if(!window.beeExitPaused)return;await m.run();}await wait();})(),sleep(45000).then(()=>{throw Error('Nie potwierdzono zakończenia synchronizacji. Wróć i sprawdź jej status.');})]);}status.textContent=navigator.onLine?'Synchronizacja zakończyła próbę. Możesz zamknąć aplikację; niepotwierdzone zmiany pozostają lokalnie.':'Tryb offline. Zapisane dane pozostają lokalnie. Możesz zamknąć aplikację.';close.hidden=false;close.focus();}catch(e){status.textContent=e.message; }finally{resume.disabled=false;}});
+resume.onclick=()=>{window.beeExitPaused=false;exiting=false;screen.hidden=true; $('bee-bar-toggle').focus();};close.onclick=()=>{window.close();status.textContent='Jeżeli okno nie zamknęło się automatycznie, zamknij je przyciskiem systemowym lub zamknij kartę przeglądarki.';};})();
 </script>
 <style id="bee-v96-offline-menu">
 body #bee-mobile-bar.bee-bar-expanded {display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;overflow-y:auto!important;overflow-x:hidden!important;pointer-events:auto!important;max-height:75vh!important;max-height:75dvh!important;}
@@ -7929,8 +7929,8 @@ const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('bee-local-safety-ba
 const read=(db,store)=>new Promise((ok,no)=>{const t=db.transaction(store,'readonly'),r=t.objectStore(store).getAll();t.oncomplete=()=>ok(r.result);t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});
 const list=async db=>(await read(db,'snapshots')).sort((a,b)=>b.id-a.id);
 function render(items){const old=select.value;select.replaceChildren();for(const item of items){const o=document.createElement('option');o.value=item.id;o.textContent=new Date(item.id).toLocaleString('pl-PL')+' — '+item.voice.length+' nagrań';select.append(o);}if(items.some(x=>String(x.id)===old))select.value=old;download.disabled=!items.length;}
-async function run(force=false){if(busy)return false;busy=true;make.disabled=true;let db;try{db=await open();const previous=await list(db);render(previous);if(!force&&previous.length&&Date.now()-previous[0].id<86400000){status.textContent='Ostatnia kopia: '+new Date(previous[0].id).toLocaleString('pl-PL');return;}if(window.beeExitPaused||window.beeExitVoiceSaving||(typeof activeVoiceRecorder!=='undefined'&&activeVoiceRecorder&&activeVoiceRecorder.state!=='inactive')){status.textContent='Kopia odłożona do zakończenia nagrywania lub wyjścia.';return;}const storage=Object.create(null);for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k!==null)storage[k]=localStorage.getItem(k);}if(typeof window.beeVoiceSyncLocal?.open!=='function')throw Error('Moduł nagrań nie jest jeszcze gotowy — spróbuj ponownie');const voice=await read(await window.beeVoiceSyncLocal.open(),'voiceNotes');if(voice.some(v=>!(v.blob instanceof Blob)||!v.blob.size))throw Error('Nieprawidłowe nagranie — zachowano poprzednie kopie');const id=Date.now();await new Promise((ok,no)=>{const t=db.transaction('snapshots','readwrite'),st=t.objectStore('snapshots');st.add({id,storage,voice});const r=st.getAllKeys();r.onsuccess=()=>{for(const k of r.result.sort((a,b)=>b-a).slice(3))st.delete(k);};t.oncomplete=ok;t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});render(await list(db));status.textContent='Zapisano kopię: '+Object.keys(storage).length+' wpisów, '+voice.length+' nagrań. '+new Date(id).toLocaleString('pl-PL');return true;}catch(e){status.textContent='Błąd kopii: '+e.message+' — pobierz ręczną kopię.';}finally{db?.close();busy=false;make.disabled=false;}}
-window.beeSafeExitBackup=()=>run(true);make.onclick=()=>run(true);download.onclick=async()=>{let db;download.disabled=true;try{db=await open();const item=(await list(db)).find(x=>String(x.id)===select.value);if(!item)throw Error('Nie znaleziono kopii');const voice=[];for(const v of item.voice){const bytes=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));voice.push({key:v.key,dateKey:v.dateKey||'',mimeType:v.mimeType||v.blob.type||'audio/webm',updatedAt:v.updatedAt||'',base64:btoa(binary)});}const data={format:'bee-assistant-pro-backup',version:1,createdAt:new Date(item.id).toISOString(),storage:item.storage,voice};const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='BEE_AUTO_'+new Date(item.id).toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),120000);status.textContent='Przygotowano plik. Sprawdź folder pobranych plików.';}catch(e){status.textContent='Błąd eksportu: '+e.message;}finally{db?.close();download.disabled=false;}};
+async function run(force=false){if(busy)return;busy=true;make.disabled=true;let db;try{db=await open();const previous=await list(db);render(previous);if(!force&&previous.length&&Date.now()-previous[0].id<86400000){status.textContent='Ostatnia kopia: '+new Date(previous[0].id).toLocaleString('pl-PL');return;}if(window.beeExitPaused||window.beeExitVoiceSaving||(typeof activeVoiceRecorder!=='undefined'&&activeVoiceRecorder&&activeVoiceRecorder.state!=='inactive')){status.textContent='Kopia odłożona do zakończenia nagrywania lub wyjścia.';return;}const storage=Object.create(null);for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k!==null)storage[k]=localStorage.getItem(k);}if(typeof window.beeVoiceSyncLocal?.open!=='function')throw Error('Moduł nagrań nie jest jeszcze gotowy — spróbuj ponownie');const voice=await read(await window.beeVoiceSyncLocal.open(),'voiceNotes');if(voice.some(v=>!(v.blob instanceof Blob)||!v.blob.size))throw Error('Nieprawidłowe nagranie — zachowano poprzednie kopie');const id=Date.now();await new Promise((ok,no)=>{const t=db.transaction('snapshots','readwrite'),st=t.objectStore('snapshots');st.add({id,storage,voice});const r=st.getAllKeys();r.onsuccess=()=>{for(const k of r.result.sort((a,b)=>b-a).slice(3))st.delete(k);};t.oncomplete=ok;t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});render(await list(db));status.textContent='Zapisano kopię: '+Object.keys(storage).length+' wpisów, '+voice.length+' nagrań. '+new Date(id).toLocaleString('pl-PL');}catch(e){status.textContent='Błąd kopii: '+e.message+' — pobierz ręczną kopię.';}finally{db?.close();busy=false;make.disabled=false;}}
+make.onclick=()=>run(true);download.onclick=async()=>{let db;download.disabled=true;try{db=await open();const item=(await list(db)).find(x=>String(x.id)===select.value);if(!item)throw Error('Nie znaleziono kopii');const voice=[];for(const v of item.voice){const bytes=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));voice.push({key:v.key,dateKey:v.dateKey||'',mimeType:v.mimeType||v.blob.type||'audio/webm',updatedAt:v.updatedAt||'',base64:btoa(binary)});}const data={format:'bee-assistant-pro-backup',version:1,createdAt:new Date(item.id).toISOString(),storage:item.storage,voice};const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='BEE_AUTO_'+new Date(item.id).toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),120000);status.textContent='Przygotowano plik. Sprawdź folder pobranych plików.';}catch(e){status.textContent='Błąd eksportu: '+e.message;}finally{db?.close();download.disabled=false;}};
 setTimeout(()=>run(),15000);setInterval(()=>{if(!document.hidden)run();},300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)run();});
 };if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();})();
 </script>
@@ -7956,20 +7956,11 @@ setTimeout(()=>run(),15000);setInterval(()=>{if(!document.hidden)run();},300000)
  });bar.insertBefore(b,toggle);
  }
  for(const [id,label] of items)add(label,()=>document.getElementById(id),/save|delete|clear|renumber|resolve|cancel|import|confirm|move-hive/i.test(id));
+ const top=document.getElementById('s6-quick-top'),down=document.getElementById('s6-quick-down'),exit=document.getElementById('bee-exit-app');
+ const special=new Set([top,down,exit,toggle]);
+ const middle=Array.from(bar.children).filter(b=>b.tagName==='BUTTON'&&!special.has(b)).sort((a,b)=>norm(a.textContent).localeCompare(norm(b.textContent),'pl'));
+ bar.append(top,...middle,down,exit,toggle);
  };
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
-})();
-</script>
-<script id="bee-safe-exit-pro">
-(()=>{
- window.beeSafeExitAuthorized=false;
- window.addEventListener('beforeunload',e=>{if(!window.beeSafeExitAuthorized){e.preventDefault();e.returnValue='';}});
- const key='beeSafeExitGuard';
- function guard(){try{if(!history.state?.[key])history.pushState({...history.state,[key]:true},'');}catch(e){}}
- function init(){const exit=document.getElementById('bee-exit-app'),bar=document.getElementById('bee-mobile-bar');if(!exit||!bar)return;const top=document.getElementById('s6-quick-top'),down=document.getElementById('s6-quick-down'),toggle=document.getElementById('bee-bar-toggle'); const special=new Set([top,down,exit,toggle]); const label=b=>b.textContent.replace(/^[^\p{L}\p{N}]+/u,'').trim(); const middle=Array.from(bar.children).filter(b=>b.tagName==='BUTTON'&&!special.has(b)).sort((a,b)=>label(a).localeCompare(label(b),'pl',{sensitivity:'base'})); bar.append(top,...middle,down,exit,toggle);exit.title='BEE SAFE EXIT PRO — kontrolowane wyjście';
- guard();window.addEventListener('popstate',()=>{if(window.beeSafeExitAuthorized)return;guard();if(!document.getElementById('bee-exit-screen').hidden)return;exit.click();});
- window.addEventListener('pageshow',e=>{if(e.persisted){window.beeSafeExitAuthorized=false;guard();}});
- }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
 </script>
