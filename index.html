@@ -3755,7 +3755,6 @@ function switchApiary(id) {
   if (countInput) countInput.value = count || "1";
   selectedHiveNumber = chosen.id === "pasieka_2" ? 11 : 1;
   renderHiveCards(); loadHiveEditor();
-  beeSmartSchedule();
   updateMarkers();
   if (typeof updateVoiceControlsForSelectedDate === "function") updateVoiceControlsForSelectedDate();
   if (typeof beeRenderTasks === "function") beeRenderTasks();
@@ -4161,7 +4160,7 @@ function loadWeather5Days(force = false) {
       const response=await fetch(url,{cache:'no-store',signal:controller.signal});if(!response.ok)throw Error('HTTP '+response.status);
       const data=await response.json();if(!valid(data))throw Error('Niepełne dane pogodowe');if(!active())return null;
       const at=Date.now();try{localStorage.setItem(key,JSON.stringify({data,at}));}catch(_){}
-      const result=render(data,at,false);beeWeatherLast={key,at,day:beeWeatherDay(),result};beeSmartSchedule();return result;
+      const result=render(data,at,false);beeWeatherLast={key,at,day:beeWeatherDay(),result};return result;
     }catch(e){if(!active())return null;if(valid(cached?.data)&&Number.isFinite(cached.at))render(cached.data,cached.at,true);else beeKeepCalendarPosition(()=>{if(weatherBox)weatherBox.textContent='⚠️ Brak aktualnej pogody dla '+apiary.name;if(forecastBox)forecastBox.textContent='';if(beeBox)beeBox.textContent='Brak danych pogodowych';});return null;}
     finally{clearTimeout(timer);}
   })();
@@ -4218,7 +4217,65 @@ function generateBeeForecast(days){
 
   // --- ETAP 3: INDYWIDUALNE REKOMENDACJE DLA RODZIN ---
   // Korzysta wyłącznie z danych zapisanych w kartach rodzin; nie zmienia ich.
-  function buildHiveSeasonRecommendations(snapshot=beeSmartRows()){const r=snapshot.filter(x=>!x.lost).flatMap(x=>x.out.map(y=>({...y,n:x.n}))).sort((a,b)=>b.priority-a.priority);return '<b>🐝 Rekomendacje dla konkretnych rodzin:</b><br>'+ (r.length?r.slice(0,16).map(x=>'<div>Ul '+x.n+': '+beeSmartEsc(x.message)+'</div>').join('')+(r.length>16?'… oraz '+(r.length-16)+' dalszych wskazówek.':''):'Brak dodatkowych zaleceń.');}
+  function buildHiveSeasonRecommendations() {
+    const profiles = typeof getHiveProfiles === "function" ? getHiveProfiles() : {};
+    const deleted = typeof getDeletedHiveNumbers === "function" ? getDeletedHiveNumbers() : new Set();
+    const countEl = document.getElementById("hive-card-count") || document.getElementById("hivesCount");
+    const count = Math.max(1, Math.min(100, Number(countEl?.value || 25)));
+    const recommendations = [];
+    const today = new Date();
+    const dateValue = d => {
+      if (!d) return null;
+      const parts = String(d).split(".");
+      if (parts.length === 3) return new Date(Number(parts[2]), Number(parts[1])-1, Number(parts[0]));
+      const parsed = new Date(d);
+      return Number.isNaN(parsed.getTime()) ? null : parsed;
+    };
+    for (let number = 1; number <= count; number++) {
+      if (deleted.has(number) || !beeHiveBelongsHere(number)) continue;
+      const p = profiles[String(number)] || {};
+      const add = message => recommendations.push({ number, message });
+      const status = String(p.status || "").toLowerCase();
+      const queen = String(p.queenStatus || "").toLowerCase();
+      const signs = String(p.diseaseSigns || "").toLowerCase();
+      const stores = String(p.stores || "").toLowerCase();
+      const varroa = String(p.varroa || "").toLowerCase();
+      const strength = String(p.strength || "").toLowerCase();
+      const brood = String(p.brood || "").toLowerCase();
+      const inspections = Array.isArray(p.inspections) ? p.inspections : [];
+      const dates = inspections.map(x => dateValue(x.date)).filter(Boolean).sort((a,b)=>b-a);
+      const lastInspection = dates[0] || dateValue(p.updatedAt);
+      const daysSince = lastInspection ? Math.floor((today-lastInspection)/86400000) : null;
+
+      if (status === "stracona") continue;
+      if (status === "do połączenia" || varroa === "wysoka")
+        add("PILNE: sprawdź rodzinę i zweryfikuj przyczynę problemu; ocenę warrozy potwierdź pomiarem i postępuj zgodnie z etykietą dopuszczonego preparatu.");
+      if (queen.includes("podejrzenie") || queen.includes("brak jaj") || signs.includes("podejrzenie") || signs.includes("niepokojące"))
+        add("Wymaga kontroli: ponowna ocena matki, czerwiu i objawów; przy podejrzeniu choroby skonsultuj dalsze postępowanie z właściwym specjalistą.");
+      if (stores === "małe")
+        add("Małe zapasy: sprawdź rzeczywistą ilość pokarmu i pilność uzupełnienia; dobierz sposób do pory roku i obecności miodu towarowego.");
+      if (brood === "brak" || brood === "mało")
+        add("Oceń czerw i obecność jaj w kontekście pory roku, wieku matki oraz siły rodziny; pojedyncza obserwacja nie przesądza o bezmateczności.");
+      if (strength === "słaba" && stores !== "małe")
+        add("Słabsza rodzina: sprawdź obsadę, czerw, zapasy i przyczynę osłabienia; unikaj pochopnego łączenia bez oceny stanu.");
+      if (daysSince === null)
+        add("Brak daty przeglądu: zaplanuj ocenę rodziny w pierwszym odpowiednim terminie pogodowym.");
+      else if (daysSince >= 30)
+        add("Ostatni zapisany przegląd jest sprzed " + daysSince + " dni — rozważ kontrolę, jeśli pozwalają na to sezon i pogoda.");
+      if (varroa === "" || !String(p.varroaCount || "").trim())
+        add("Brak aktualnego pomiaru warrozy w karcie — zaplanuj monitoring odpowiednią metodą dla danego okresu.");
+    }
+    const unique = [];
+    const seen = new Set();
+    recommendations.forEach(item => {
+      const key = item.number + "|" + item.message;
+      if (!seen.has(key)) { seen.add(key); unique.push(item); }
+    });
+    if (!unique.length) return "<b>🐝 Karty rodzin:</b> brak pilnych zaleceń na podstawie zapisanych ocen. Uzupełniaj karty po przeglądach, aby rekomendacje były dokładniejsze.";
+    const esc = value => String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+    return "<b>🐝 Rekomendacje dla konkretnych rodzin:</b><br>" + unique.slice(0, 16).map(x => "<div style=\"margin:4px 0;padding:5px 7px;border-left:3px solid #d6a43b;background:#fffaf0;border-radius:4px\"><b>Ul " + x.number + ":</b> " + esc(x.message) + "</div>").join("") + (unique.length > 16 ? "<div>… oraz " + (unique.length-16) + " dalszych wskazówek.</div>" : "");
+  }
+
   // --- ASYSTENT PSZCZELARZA + NADCHODZĄCE PRACE ---
   async function loadWeatherAndAssist(force = false){
     const apiary = currentApiary;
@@ -4229,11 +4286,11 @@ function generateBeeForecast(days){
     beeKeepCalendarPosition(() => updateSmartAssistant(weatherData));
   }
 
- function updateSmartAssistant(weatherData,snapshot=beeSmartRows()){
+ function updateSmartAssistant(weatherData){
     const box = document.getElementById("assistant-text");
     if (!box) return;
     if (!weatherData || !weatherData.forecast || !Array.isArray(weatherData.forecast.time)) {
-      box.innerHTML = "<b>📒 Asystent pasieki:</b><br>Oczekuję na dane pogodowe z lokalizacji pasieki. Nie wyznaczam terminów na podstawie fikcyjnej pogody.<br>" + buildHiveSeasonRecommendations(snapshot);
+      box.innerHTML = "<b>📒 Asystent pasieki:</b><br>Oczekuję na dane pogodowe z lokalizacji pasieki. Nie wyznaczam terminów na podstawie fikcyjnej pogody.";
       return;
     }
 
@@ -4247,9 +4304,9 @@ function generateBeeForecast(days){
       date: new Date(iso + "T12:00:00"),
       tempMean: Number(daily.temperature_2m_mean?.[i]),
       tempMin: Number(daily.temperature_2m_min?.[i]),
-      tempMax: daily.temperature_2m_max?.[i] ?? NaN,
-      wind: daily.wind_speed_10m_max?.[i] ?? NaN,
-      rain: daily.precipitation_probability_max?.[i] ?? NaN
+      tempMax: Number(daily.temperature_2m_max?.[i]),
+      wind: Number(daily.wind_speed_10m_max?.[i]),
+      rain: Number(daily.precipitation_probability_max?.[i] ?? 0)
     }));
     const past = future.filter(d => d.iso < isoToday && Number.isFinite(d.tempMean)).slice(-7);
     const recentMean = past.length
@@ -4293,8 +4350,9 @@ function generateBeeForecast(days){
       seasonStage = "sezon przejściowy — decyzje według siły rodzin i obserwacji";
     }
 
-    const isOpenHiveDay = d => beeSmartOpenWeather(d.tempMax,d.wind,d.rain);
-    const isShortCheckDay = d => [d.tempMax,d.wind,d.rain].every(Number.isFinite) &&
+    const isOpenHiveDay = d => Number.isFinite(d.tempMax) && Number.isFinite(d.wind) &&
+      d.tempMax >= 15 && d.wind <= 20 && d.rain <= 30;
+    const isShortCheckDay = d => Number.isFinite(d.tempMax) && Number.isFinite(d.wind) &&
       d.tempMax >= 12 && d.wind <= 25 && d.rain <= 40;
     const bestDay = nextDays.find(isOpenHiveDay);
     const shortDay = nextDays.find(isShortCheckDay);
@@ -4347,7 +4405,7 @@ function generateBeeForecast(days){
     });
 
     const summary = [
-      `<b>📒 Asystent pasieki — sezon ${now.getFullYear()}</b>`,
+      `<b>📒 Asystent pasieki — sezon ${calendarYear}</b>`,
       `🌱 Faza sezonu: <b>${seasonStage}</b>`,
       `🌡 Średnia temperatura z ostatnich ${past.length || 0} dni: ${past.length ? recentMean.toFixed(1) + "°C" : "brak pełnych danych"}`,
       `🐝 Orientacyjny wskaźnik ryzyka rojowego: ${swarmRisk}/100 — ${swarmText}`
@@ -4367,7 +4425,7 @@ function generateBeeForecast(days){
       summary.push("Brak wystarczających danych pogodowych do wyznaczenia bezpiecznego terminu prac.");
     }
 
-    summary.push(buildHiveSeasonRecommendations(snapshot));
+    summary.push(buildHiveSeasonRecommendations());
     summary.push("<small style=\"display:block;color:#666;margin-top:6px\">Prognoza pogody obejmuje tylko najbliższy dostępny horyzont (około 16 dni), a nie cały bieżący sezon. Rekomendacje są orientacyjne i wymagają potwierdzenia podczas przeglądu.</small>");
     box.innerHTML = summary.join("<br>");
     box.querySelectorAll('div[data-key]').forEach(div => {
@@ -4466,49 +4524,133 @@ function getHiveData(){
 }
 
 // 🐝 ANALIZA ULI
-// SMART BEE ENGINE — lokalna, wyjaśnialna ocena; nie zmienia danych.
-function beeSmartDate(v){const t=String(v||'');let m=t.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);if(m)return beeSmartDate(m[3]+'-'+m[2]+'-'+m[1]);m=t.match(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/);if(!m)return null;const d=new Date(+m[1],+m[2]-1,+m[3],0);return d.getFullYear()===+m[1]&&d.getMonth()===+m[2]-1&&d.getDate()===+m[3]?d:null;}
-function beeSmartAssess(p={},now=new Date()){
- p=p&&typeof p==='object'?p:{};
- const norm=v=>String(v??'').trim().toLowerCase(), rows=(a)=>Array.isArray(a)?a.filter(x=>x&&beeSmartDate(x.date)&&beeSmartDate(x.date)<=now).sort((a,b)=>beeSmartDate(b.date)-beeSmartDate(a.date)||String(b.updatedAt||b.createdAt||'').localeCompare(String(a.updatedAt||a.createdAt||''))):[], age=d=>Math.round((Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())-Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()))/86400000), out=[];
- const add=(priority,code,message)=>out.push({priority,code,message});
- if(norm(p.status)==='stracona')return {lost:true,score:null,level:'critical',mark:'⛔',label:'Rodzina stracona',out};
- const hist=rows(p.inspections).filter(x=>norm(x.type).includes('przegląd')), last=hist[0], days=last?Math.max(0,age(beeSmartDate(last.date))):null, season=now.getMonth()+1, warm=season>=4&&season<=9;
- const obs=last?.details||last?.assessment||{}; const strength=norm(obs.strength), brood=norm(obs.brood), stores=norm(obs.stores), queen=norm(obs.queen||obs.queenStatus), signs=norm(obs.diseaseSigns), varroa=norm(obs.varroa);
- const completeness=[obs.strength,obs.brood,obs.stores,obs.queen||obs.queenStatus,obs.diseaseSigns,obs.varroa].filter(v=>norm(v)&&!/^nie (oceniono|sprawdzono)$/.test(norm(v))).length;
- if(norm(p.status)==='do połączenia'||varroa==='wysoka')add(3,'health','Pilna kontrola: zweryfikuj stan rodziny i pomiar warrozy.');
- if(norm(p.status)==='wymaga kontroli'||/podejrzenie|niepokojące/.test(signs))add(3,'disease','Zweryfikuj objawy; przy podejrzeniu choroby skonsultuj specjalistę.');
- if(queen.includes('podejrzenie')||(warm&&queen.includes('brak jaj')))add(2,'queen','Sprawdź matkę i czerw w kontekście sezonu.');
- if(['małe','niskie'].includes(stores))add(3,'food','Małe zapasy — sprawdź dostępność pokarmu i pilność uzupełnienia.');
- if(strength==='słaba')add(2,'strength','Sprawdź przyczynę osłabienia rodziny.');
- if(warm&&['brak','mało','nieregularny'].includes(brood))add(2,'brood','Sprawdź rozwój czerwiu; pojedyncza obserwacja nie przesądza o bezmateczności.');
- if(days===null||days>= (warm?30:90))add(1,'inspection',days===null?'Brak daty przeglądu — zaplanuj ocenę odpowiednią do sezonu.':'Ostatni przegląd: '+days+' dni temu — rozważ kontrolę odpowiednią do sezonu.');
- const detailed=hist.filter(x=>x.details||x.assessment), a=detailed[0]?.details||detailed[0]?.assessment||{}, b=detailed[1]?.details||detailed[1]?.assessment||{};
- if(warm&&(/podejrzenie|wyraźne/.test(norm(a.swarm))||norm(a.cells)==='stwierdzono'||(['silna','bardzo silna'].includes(strength)&&season<=7&&norm(brood)==='dużo')))add(2,'swarm','Czynniki ryzyka rójki — zweryfikuj aktualny nastrój rojowy i miejsce w ulu.');
- const rank=['słaba','średnia','silna','bardzo silna'];if(rank.includes(norm(a.strength))&&rank.includes(norm(b.strength))&&rank.indexOf(norm(a.strength))<rank.indexOf(norm(b.strength)))add(2,'trend','W ostatnich przeglądach odnotowano spadek siły rodziny.');
- const broodRank=['brak','mało','prawidłowy','dużo'];if(warm&&broodRank.includes(norm(a.brood))&&broodRank.includes(norm(b.brood))&&broodRank.indexOf(norm(a.brood))<broodRank.indexOf(norm(b.brood)))add(2,'brood-trend','Spadek ilości czerwiu — sprawdź przyczynę z uwzględnieniem sezonu.');
- const q=rows(p.queenHistory)[0];if(q&&(!last||beeSmartDate(q.date)>=beeSmartDate(last.date))){const qt=norm(q.type);if(qt==='utrata matki')add(2,'queen-history','Ostatnie zdarzenie dotyczące matki: utrata — sprawdź aktualny stan.');else if(['wprowadzenie matki','wymiana matki','matka nieunasienniona','matka własnego chowu'].includes(qt))add(1,'queen-history','Po zdarzeniu dotyczącym matki zweryfikuj przyjęcie i czerwienie w odpowiednim terminie.');}
- const measurements=rows(p.varroaMeasurements).filter(x=>['natural','alcohol','sugar','brood'].includes(x.method)&&typeof x.result==='number'&&Number.isFinite(x.result)&&x.result>=0);
- if(!measurements.length||age(beeSmartDate(measurements[0].date))>30)add(1,'monitor','Brak aktualnego pomiaru warrozy — rozważ monitoring właściwy dla sezonu.');
- else {const seen=new Set();for(const m of measurements){const key=m.method+'|'+m.unit;if(seen.has(key)||age(beeSmartDate(m.date))>30)continue;seen.add(key);const prev=measurements.find(x=>x.method===m.method&&x.unit===m.unit&&beeSmartDate(x.date)<beeSmartDate(m.date));if(prev&&m.result>prev.result)add(2,'varroa-trend','Wzrost wyniku warrozy w tej samej metodzie ('+m.method+') — zweryfikuj znaczenie wyniku dla sezonu.');}}
- const plan=p.feedingPlans?.[now.getFullYear()+':'+(season<=6?'spring':'autumn')];if(plan&&plan.current!==''&&plan.current!=null&&Number.isFinite(Number(plan.current))&&Number(plan.current)>=0&&Number(plan.target)>Number(plan.current))add(2,'feeding-plan','Zapisany plan pokarmowy: niedobór '+(Number(plan.target)-Number(plan.current)).toFixed(1)+' kg względem celu.');
- if(plan&&beeSmartDate(plan.next)&&beeSmartDate(plan.next)<=now)add(1,'feeding-check','Termin kontroli zapasów z istniejącego planu już przypada.');
- out.sort((a,b)=>b.priority-a.priority);const high=out[0]?.priority||0, fresh=days!==null&&days<=(warm?30:90), score=fresh&&completeness>=4?Math.max(0,100-out.reduce((n,x)=>n+(x.priority===3?25:x.priority===2?12:3),0)):null;
- const level=high===3?'critical':high===2?'warning':score!==null&&high===0?'good':'neutral';return {lost:false,score,level,mark:{critical:'🔴',warning:'🟠',good:'🟢',neutral:score===null?'⚪':'🟡'}[level],label:{critical:'Pilna kontrola',warning:'Wymaga uwagi',good:'Dobra kondycja',neutral:score===null?'Brak aktualnych danych':'Do obserwacji'}[level],out,days,completeness};
+function analyzeHivesPro(snapshot){
+
+  const box = document.getElementById("hive-analysis");
+  if(!box) return;
+
+  const data = snapshot ? Object.fromEntries(Object.entries(snapshot).map(([k,v])=>[k,{...v}])) : getHiveData();
+  if(Object.keys(data).length===0){
+    box.innerHTML = "Brak danych";
+    return;
+  }
+
+  let html="";
+
+  Object.entries(data).forEach(([nr,d])=>{
+
+    let score = 0;
+    if(d.inspections>0) score+=30;
+    if(d.feeding>0) score+=20;
+    if(d.treatment>0) score+=20;
+    if(d.honey>0) score+=20;
+    if(d.swarm>0) score-=20;
+
+    d.score = score;
+
+    let status="", color="";
+    if(score>=70){status="🟢 SILNY";color="green";}
+    else if(score>=40){status="🟡 ŚREDNI";color="orange";}
+    else{status="🔴 SŁABY";color="red";}
+
+    html+=`<div><b>Ul ${nr}</b> → <span style="color:${color};font-weight:bold">${status}</span> (score: ${score})</div>`;
+  });
+
+  box.innerHTML = html;
 }
-function beeSmartRows(){const p=getHiveProfiles(),deleted=getDeletedHiveNumbers(),count=Math.max(1,Math.min(100,Number(document.getElementById('hive-card-count')?.value)||1));return Array.from({length:count},(_,i)=>i+1).filter(n=>!deleted.has(n)&&beeHiveBelongsHere(n)).map(n=>({n,p:p[n]||{},...beeSmartAssess(p[n]||{})}));}
-function beeSmartEsc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function beeSmartRefresh(){const rows=beeSmartRows();analyzeHivesPro(rows);generateHiveRanking(rows);generateHiveAlerts(rows);generateWeeklyPlanPro(rows);generateHoneyForecast();const w=beeWeatherLast;const key='bee-weather-v1:'+currentApiary?.id+':'+Number(currentApiary?.lat)+':'+Number(currentApiary?.lon);updateSmartAssistant(navigator.onLine&&w?.key===key&&w.day===beeWeatherDay()&&Date.now()-w.at<=600000?w.result:null,rows);window.dispatchEvent(new CustomEvent('bee-smart-refresh',{detail:rows}));}
-let beeSmartQueued=false;function beeSmartSchedule(){if(beeSmartQueued)return;beeSmartQueued=true;queueMicrotask(()=>{beeSmartQueued=false;beeSmartRefresh();});}
-Object.assign(window,{beeSmartAssess,beeSmartSchedule,beeSmartRows,beeHiveBelongsHere});
-function analyzeHivesPro(rows=beeSmartRows()){const box=document.getElementById('hive-analysis');if(box)box.innerHTML=rows.map(x=>'<div>Ul '+x.n+' → '+x.mark+' '+x.label+(x.score===null?'':' ('+x.score+' pkt)')+'</div>').join('')||'Brak danych';}
-function generateHiveRanking(rows=beeSmartRows()){const box=document.getElementById('hive-ranking');if(box)box.innerHTML=rows.filter(x=>!x.lost&&x.score!==null).sort((a,b)=>b.score-a.score).map((x,i)=>'<div>'+(i+1)+'. 🐝 Ul '+x.n+' → '+x.score+' pkt</div>').join('')||'Brak wystarczających danych do rankingu';}
-function generateHiveAlerts(rows=beeSmartRows()){const box=document.getElementById('hive-alerts');if(box)box.innerHTML=rows.filter(x=>!x.lost).flatMap(x=>x.out.filter(y=>y.priority>=2).map(y=>({...y,n:x.n}))).sort((a,b)=>b.priority-a.priority).map(x=>'<div>Ul '+x.n+': '+beeSmartEsc(x.message)+'</div>').join('')||'Brak alertów na podstawie zapisanych danych';}
-function beeSmartTaskMatches(task, advice){if(!task||task.status==='done'||!beeSmartDate(task.date)||beeSmartDate(task.date)<beeSmartDate(beeWeatherDay())||String(task.hive||'')!==String(advice.n))return false;const t=String(task.title||'').toLowerCase();const rules={inspection:/przegląd|kontrola ula/,food:/zapas|pokarm|karmien/, 'feeding-plan':/zapas|pokarm|karmien/,'feeding-check':/zapas|pokarm|karmien/,monitor:/warroz|osyp/, 'varroa-trend':/warroz|osyp/,swarm:/roj|matecznik/,queen:/matk|bezmatecz/,'queen-history':/matk|bezmatecz/};return !!rules[advice.code]?.test(t);}
-function beeSmartOpenWeather(temp,wind,rain){return [temp,wind,rain].every(Number.isFinite)&&temp>=15&&wind<=20&&rain<=30;}
-function beeSmartWeather(iso){const a=currentApiary;const key='bee-weather-v1:'+a?.id+':'+Number(a?.lat)+':'+Number(a?.lon);const w=beeWeatherLast;if(!w||w.key!==key||w.day!==beeWeatherDay()||Date.now()-w.at>600000||!navigator.onLine)return 'pogoda niezweryfikowana';const d=w.result?.forecast,i=d?.time?.indexOf(iso);if(!(i>=0))return 'brak prognozy';const temp=d.temperature_2m_max?.[i],wind=d.wind_speed_10m_max?.[i],rain=d.precipitation_probability_max?.[i];if(![temp,wind,rain].every(Number.isFinite))return 'niepełna prognoza';return !beeSmartOpenWeather(temp,wind,rain)?'warunki mogą ograniczać przegląd':'możliwe okno pogodowe — sprawdź warunki na miejscu';}
-function generateWeeklyPlanPro(snapshot=beeSmartRows()){const box=document.getElementById('ai-plan');if(!box)return;const now=new Date(), rows=snapshot.filter(x=>!x.lost), tasks=(()=>{try{const t=JSON.parse(localStorage.getItem('bee-tasks:'+(currentApiary?.id||'default'))||'[]');return Array.isArray(t)?t:[];}catch{return [];}})();const advice=rows.flatMap(x=>x.out.map(y=>({...y,n:x.n}))).filter(a=>a.priority>=2||!tasks.some(t=>beeSmartTaskMatches(t,a))).sort((a,b)=>b.priority-a.priority);const days=[];for(let i=0;i<6;i++){const d=new Date(now);d.setDate(d.getDate()+i);const iso=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');const t=tasks.filter(x=>x.status!=='done'&&x.date===iso);days.push('<div><b>'+iso+'</b> → '+(t.length?t.map(x=>beeSmartEsc(x.title)).join(', '):'Brak zapisanych zadań')+' · '+beeSmartWeather(iso)+'</div>');}box.innerHTML=days.join('')+'<b>Priorytety do weryfikacji (termin zależny od pogody):</b>'+advice.slice(0,12).map(x=>'<div>Ul '+x.n+': '+beeSmartEsc(x.message)+'</div>').join('');}
-function generateHoneyForecast(){const box=document.getElementById('honey-forecast');if(!box)return;const totals={};for(const p of Object.values(getHiveProfiles()).filter(Boolean))for(const h of (Array.isArray(p.harvests)?p.harvests:[])){const d=beeSmartDate(h.date),kg=Number(h.kg);if(d&&d<=new Date()&&h.kg!==''&&h.kg!=null&&Number.isFinite(kg)&&kg>=0)totals[d.getFullYear()]=(totals[d.getFullYear()]||0)+kg;}const year=new Date().getFullYear(), past=Object.entries(totals).filter(([y])=>+y<year);box.textContent='Zapisane zbiory '+year+': '+(totals[year]??'brak danych')+' kg. '+(past.length?'Średnia zapisanych poprzednich sezonów: '+(past.reduce((n,[,v])=>n+v,0)/past.length).toFixed(1)+' kg (punkt odniesienia, nie prognoza). Zakres zapisanych sezonów: '+Math.min(...past.map(x=>x[1])).toFixed(1)+'–'+Math.max(...past.map(x=>x[1])).toFixed(1)+' kg; liczba sezonów: '+past.length+'.':'Brak historii do prognozy.');}
+
+// 🏆 RANKING
+function generateHiveRanking(snapshot){
+
+  const box = document.getElementById("hive-ranking");
+  if(!box) return;
+
+  const data = Object.entries(snapshot ? Object.fromEntries(Object.entries(snapshot).map(([k,v])=>[k,{...v}])) : getHiveData());
+
+  data.forEach(([nr,d])=>{
+    d.score = (d.inspections*30)+(d.feeding*20)+(d.treatment*20)+(d.honey*20)-(d.swarm*20);
+  });
+
+  data.sort((a,b)=>b[1].score - a[1].score);
+
+  let html="";
+  data.forEach(([nr,d],i)=>{
+    html+=`<div>${i+1}. 🐝 Ul ${nr} → ${d.score} pkt</div>`;
+  });
+
+  box.innerHTML = html;
+}
+
+// 🚨 ALERTY
+function generateHiveAlerts(snapshot){
+
+  const box = document.getElementById("hive-alerts");
+  if(!box) return;
+
+  const data = snapshot ? Object.fromEntries(Object.entries(snapshot).map(([k,v])=>[k,{...v}])) : getHiveData();
+
+  let alerts=[];
+
+  Object.entries(data).forEach(([nr,d])=>{
+    if(d.inspections===0) alerts.push(`🔍 Ul ${nr} bez przeglądu`);
+    if(d.treatment===0) alerts.push(`💊 Ul ${nr} brak leczenia`);
+    if(d.swarm>0) alerts.push(`🐝 Ul ${nr} ryzyko rojki`);
+  });
+
+  box.innerHTML = alerts.length ? alerts.join("<br>") : "✅ Brak alertów";
+}
+
+// 🤖 PLAN 6 DNI
+function generateWeeklyPlanPro(){
+
+  const box = document.getElementById("ai-plan");
+  if(!box) return;
+
+  const today = new Date();
+  let html="";
+
+  for(let i=0;i<6;i++){
+
+    const date = new Date();
+    date.setDate(today.getDate()+i);
+
+    const d = String(date.getDate()).padStart(2,"0");
+    const m = String(date.getMonth()+1).padStart(2,"0");
+    const key = d+"."+m+"."+calendarYear;
+
+    const note = (readNoteForDate(key)||"").toLowerCase();
+
+    let tasks=[];
+
+    if(!note.includes("przegląd")) tasks.push("🔍 przegląd");
+    if(!note.includes("karmienie")) tasks.push("🍯 karmienie");
+    if(!note.includes("leczenie")) tasks.push("💊 leczenie");
+
+    if(tasks.length===0) tasks.push("✅ OK");
+
+    html+=`<div><b>${key}</b> → ${tasks.join(", ")}</div>`;
+  }
+
+  box.innerHTML = html;
+}
+
+// 🍯 PROGNOZA MIODU
+function generateHoneyForecast(snapshot){
+
+  const box = document.getElementById("honey-forecast");
+  if(!box) return;
+
+  const data = snapshot ? Object.fromEntries(Object.entries(snapshot).map(([k,v])=>[k,{...v}])) : getHiveData();
+
+  let total=0;
+
+  Object.values(data).forEach(d=>{
+    total += d.honey * 5; // 1 wpis ≈ 5kg
+  });
+
+  box.innerHTML = `Szacowany zbiór: <b>${total} kg</b>`;
+}
+
 
 // =========================
 // 🐝 KARTY RODZIN — TRWAŁY ZAPIS I HISTORIA POŁĄCZONA Z KALENDARZEM
@@ -4531,7 +4673,7 @@ function getHiveProfiles() {
 
 function saveHiveProfiles(profiles) {
   const key=getHiveProfilesKey(), value=JSON.stringify(profiles);
-  if(localStorage.getItem(key)!==value){localStorage.setItem(key,value);beeSmartSchedule();}
+  if(localStorage.getItem(key)!==value) localStorage.setItem(key,value);
 }
 
 function getDeletedHiveNumbers() {
@@ -4546,7 +4688,7 @@ function getDeletedHiveNumbers() {
 
 function saveDeletedHiveNumbers(numbers) {
   const key = "bee-hive-deleted:" + (currentApiary && currentApiary.id ? currentApiary.id : "default");
-  localStorage.setItem(key, JSON.stringify(Array.from(numbers).sort((a, b) => a - b)));beeSmartSchedule();
+  localStorage.setItem(key, JSON.stringify(Array.from(numbers).sort((a, b) => a - b)));
 }
 
 function getHiveProfile(number) {
@@ -4601,7 +4743,19 @@ function hiveCalendarEntries(number) {
   }).reverse();
 }
 
-function getHiveHealthAssessment(profile){return beeSmartAssess(profile||{});}
+function getHiveHealthAssessment(profile) {
+  const status = String(profile.status || "obserwacja").toLowerCase();
+  const signs = String(profile.diseaseSigns || "").toLowerCase();
+  const queen = String(profile.queenStatus || "").toLowerCase();
+  if (status === "stracona") return { label: "Rodzina stracona", level: "critical", mark: "⛔" };
+  if (status === "do połączenia" || profile.varroa === "wysoka") return { label: "Pilna kontrola", level: "critical", mark: "🔴" };
+  if (status === "wymaga kontroli" || signs.includes("podejrzenie") || signs.includes("niepokojące") || queen.includes("brak") || queen.includes("podejrzenie")) {
+    return { label: "Wymaga uwagi", level: "warning", mark: "🟠" };
+  }
+  if (status === "dobra") return { label: "Dobra kondycja — ocena ręczna", level: "good", mark: "🟢" };
+  return { label: "Do obserwacji", level: "neutral", mark: "⚪" };
+}
+
 function renderHiveHealthSummary(profiles, count, deletedNumbers, visible) {
   const box = document.getElementById("hive-health-summary");
   if (!box) return;
@@ -4609,15 +4763,15 @@ function renderHiveHealthSummary(profiles, count, deletedNumbers, visible) {
   if (!visible) for (let n = 1; n <= count; n++) {
     if (!deletedNumbers.has(n) && beeHiveBelongsHere(n)) active.push({health:getHiveHealthAssessment(profiles[String(n)] || {})});
   }
-  const totals = { good: 0, warning: 0, critical: 0, neutral: 0, lost:0 };
-  active.forEach(item => totals[item.health.lost?'lost':item.health.level]++);
+  const totals = { good: 0, warning: 0, critical: 0, neutral: 0 };
+  active.forEach(item => totals[item.health.level]++);
   box.textContent = "";
   [
     `🐝 Rodziny: ${active.length}`,
     `🟢 Dobra kondycja: ${totals.good}`,
     `🟠 Wymaga uwagi: ${totals.warning}`,
     `🔴 Pilna kontrola: ${totals.critical}`,
-    `⚪ Do obserwacji / brak danych: ${totals.neutral}`, `⛔ Stracone: ${totals.lost}`
+    `⚪ Do obserwacji: ${totals.neutral}`
   ].forEach(label => {
     const item = document.createElement("span");
     item.textContent = label;
@@ -4626,7 +4780,6 @@ function renderHiveHealthSummary(profiles, count, deletedNumbers, visible) {
 }
 
 function renderHiveCards() {
-  beeSmartSchedule();
   const list = document.getElementById("hive-card-list");
   const countInput = document.getElementById("hive-card-count");
   if (!list || !countInput) return;
@@ -5633,7 +5786,26 @@ function stage5Money(value){ return (Number(value)||0).toLocaleString("pl-PL",{m
 function stage5Year(){ return Number(document.getElementById("stage5-year")?.value)||new Date().getFullYear(); }
 function stage5Profiles(){ const profiles = typeof getHiveProfiles==="function"?getHiveProfiles():{}; return Object.fromEntries(Object.entries(profiles).filter(([n])=>beeHiveBelongsHere(n))); }
 let stage5RecommendationIndex=0;
-function stage5HiveRecommendations(profile){const a=beeSmartAssess(profile||{});return a.lost?["Rodzina stracona — pozostaje w ewidencji."]:a.out.length?a.out.map(x=>x.message):["Brak dodatkowych zaleceń na podstawie zapisanych danych."];}
+function stage5HiveRecommendations(profile){
+  const p=profile||{},out=[];
+  const status=String(p.status||"").toLowerCase(),queen=String(p.queenStatus||"").toLowerCase();
+  const signs=String(p.diseaseSigns||"").toLowerCase(),stores=String(p.stores||"").toLowerCase();
+  const varroa=String(p.varroa||"").toLowerCase(),strength=String(p.strength||"").toLowerCase();
+  const brood=String(p.brood||"").toLowerCase(),inspections=Array.isArray(p.inspections)?p.inspections:[];
+  const dateValue=d=>{if(!d)return null;const parts=String(d).split(".");if(parts.length===3)return new Date(Number(parts[2]),Number(parts[1])-1,Number(parts[0]));const parsed=new Date(d);return Number.isNaN(parsed.getTime())?null:parsed;};
+  const dates=inspections.map(x=>dateValue(x.date)).filter(Boolean).sort((a,b)=>b-a);
+  const lastInspection=dates[0]||dateValue(p.updatedAt),daysSince=lastInspection?Math.floor((new Date()-lastInspection)/86400000):null;
+  if(status==="stracona")return ["Rodzina oznaczona jako stracona — karta pozostaje w ewidencji, ale nie generuję zaleceń do dalszej obsługi."];
+  if(status==="do połączenia"||varroa==="wysoka")out.push("PILNE: sprawdź rodzinę i zweryfikuj przyczynę problemu; ocenę warrozy potwierdź pomiarem i postępuj zgodnie z etykietą dopuszczonego preparatu.");
+  if(queen.includes("podejrzenie")||queen.includes("brak jaj")||signs.includes("podejrzenie")||signs.includes("niepokojące"))out.push("Wymaga kontroli: ponowna ocena matki, czerwiu i objawów; przy podejrzeniu choroby skonsultuj dalsze postępowanie ze specjalistą.");
+  if(stores==="małe")out.push("Małe zapasy: sprawdź rzeczywistą ilość pokarmu i pilność uzupełnienia; dobierz sposób do pory roku i obecności miodu towarowego.");
+  if(brood==="brak"||brood==="mało")out.push("Oceń czerw i obecność jaj w kontekście pory roku, wieku matki oraz siły rodziny; pojedyncza obserwacja nie przesądza o bezmateczności.");
+  if(strength==="słaba"&&stores!=="małe")out.push("Słabsza rodzina: sprawdź obsadę, czerw, zapasy i przyczynę osłabienia; unikaj pochopnego łączenia bez oceny stanu.");
+  if(daysSince===null)out.push("Brak daty przeglądu: zaplanuj ocenę rodziny w pierwszym odpowiednim terminie pogodowym.");
+  else if(daysSince>=30)out.push("Ostatni zapisany przegląd jest sprzed "+daysSince+" dni — rozważ kontrolę, jeśli pozwalają na to sezon i pogoda.");
+  if(varroa===""||!String(p.varroaCount||"").trim())out.push("Brak aktualnego pomiaru warrozy w karcie — zaplanuj monitoring odpowiednią metodą dla danego okresu.");
+  return out.length?out:["Brak dodatkowych zaleceń na podstawie obecnie zapisanych ocen. Aktualizuj kartę po każdym przeglądzie."];
+}
 function stage5RenderHiveRecommendation(profiles){
   const card=document.getElementById("stage5-rec-card"),counter=document.getElementById("stage5-rec-counter");
   const prev=document.getElementById("stage5-rec-prev"),next=document.getElementById("stage5-rec-next");
@@ -6135,7 +6307,7 @@ if ("serviceWorker" in navigator) {
  const key=()=> 'bee-tasks:'+apiary();
  const msg=t=>{if($('status'))$('status').textContent=t;};
  function read(){try{const v=JSON.parse(localStorage.getItem(key())||'[]');return Array.isArray(v)?v:[];}catch(e){msg('Nie można odczytać zadań: '+e.message);return [];}}
- function write(rows){localStorage.setItem(key(),JSON.stringify(rows));if(typeof beeSmartSchedule==='function')beeSmartSchedule();}
+ function write(rows){localStorage.setItem(key(),JSON.stringify(rows));}
  const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
  function reset(){editing=null;editingApiary=null;editingSnapshot=null;$('title').value='';$('date').value=today();$('hive').value='';$('priority').value='normalny';$('notes').value='';$('save').textContent='➕ Dodaj zadanie';$('cancel').hidden=true;}
  function refreshHives(){
@@ -6302,8 +6474,28 @@ if ("serviceWorker" in navigator) {
 /* BEE ASSISTANT PRO — pomocnicza ocena kondycji, tylko odczyt danych */
 (function () {
   'use strict';
-  function calculate(p){const a=beeSmartAssess(p);return {score:a.score,note:a.label};}
-  function refresh(event){
+  function calculate(p) {
+    const checks = [p.strength,p.brood,p.stores,p.varroa,p.queenStatus,p.status];
+    const answered = checks.filter(v => String(v || '').trim() && String(v).toLowerCase() !== 'obserwacja').length;
+    if (answered < 2) return {score:null, note:'Za mało danych (uzupełnij przynajmniej 2 pola karty)'};
+    let score=75;
+    const weights={
+      strength:{'słaba':-22,'średnia':-9,'silna':8,'bardzo silna':12},
+      brood:{'brak':-23,'mało':-12,'prawidłowy':8,'dużo':10},
+      stores:{'małe':-18,'wystarczające':5,'duże':7},
+      varroa:{'niska':5,'średnia':-12,'wysoka':-35},
+      status:{'dobra':8,'wymaga kontroli':-20,'do połączenia':-40,'stracona':-75}
+    };
+    Object.keys(weights).forEach(key=>{const v=String(p[key]||'').toLowerCase();score+=weights[key][v]||0;});
+    const queen=String(p.queenStatus||'').toLowerCase();
+    if (queen.includes('brak') || queen.includes('bezmatecz')) score-=25;
+    else if (queen.includes('podejrzenie')) score-=15;
+    const signs=String(p.diseaseSigns||'').toLowerCase();
+    if (signs.includes('podejrzenie') || signs.includes('niepokojące')) score-=20;
+    if (String(p.status||'').toLowerCase()==='stracona') score=0;
+    return {score:Math.max(0,Math.min(100,Math.round(score))),note:answered<4?'Ocena wstępna — część danych nieuzupełniona':'Ocena orientacyjna'};
+  }
+  function refresh(){
     const box=document.getElementById('bee-health-score-results');
     if(!box)return;
     if(typeof window.getHiveProfiles!=='function'||typeof window.getDeletedHiveNumbers!=='function'){
@@ -6317,7 +6509,13 @@ if ("serviceWorker" in navigator) {
     let total=0;
     for(let n=1;n<=limit;n++){
       if(deleted.has(n) || (typeof window.beeHiveBelongsHere==='function' && !window.beeHiveBelongsHere(n)))continue;
-      const cached=Array.isArray(event?.detail)?event.detail.find(x=>x.n===n):null;const result=cached?{score:cached.score,note:cached.label}:calculate(profiles[String(n)]||{});
+      // Ta sama reguła przynależności co na liście kart uli.
+      const owner=localStorage.getItem('bee-hive-owner:'+n);
+      const apiary=window.currentApiary&&window.currentApiary.id;
+      if(owner && owner!==apiary)continue;
+      if(!owner && apiary==='pasieka_2' && ![11,12,13,14,16,17,28].includes(n))continue;
+      if(!owner && apiary==='pasieka_1' && [11,12,13,14,16,17,28].includes(n))continue;
+      const result=calculate(profiles[String(n)]||{});
       const line=document.createElement('div');
       line.style.cssText='padding:9px 0;border-bottom:1px solid #e0e9da;font-size:14px';
       const strong=document.createElement('strong');
@@ -6340,7 +6538,9 @@ if ("serviceWorker" in navigator) {
     const button=document.getElementById('bee-health-score-refresh');
     if(!button)return;
     button.addEventListener('click',refresh);
-    window.addEventListener('bee-smart-refresh',refresh);
+    document.addEventListener('click',e=>{
+      if(e.target.closest('#hive-card-list, #apiary-chooser, #hive-save, #hive-delete, #hive-renumber-save'))setTimeout(refresh,120);
+    });
     refresh();
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
