@@ -2134,7 +2134,7 @@ font-weight:bold;
   <div id="hive-card-list" aria-live="polite"></div>
   <div id="hive-editor">
     <h4 id="hive-editor-title" style="margin:0 0 9px;">Karta ula 1</h4>
-    <h4 class="hive-section-title">➕ Dodaj przegląd / zdarzenie</h4>
+    <h4 id="bee-hive-event-heading" class="hive-section-title">➕ Dodaj przegląd / zdarzenie</h4>
     <div class="hive-fields">
       <label>Data
         <input type="date" id="hive-event-date" value="2026-11-10">
@@ -3147,7 +3147,7 @@ function initVoiceNoteControls() {
         status.textContent = "Brak nagrania do usunięcia dla wybranego dnia.";
         return;
       }
-      if (!confirm("Usunąć nagranie głosowe z dnia " + dateKey + "?\n\nNa Androidzie usunięcie identycznego zsynchronizowanego nagrania zostanie przekazane do Windows. Na Windows usunięcie jest lokalne i ta sama wersja nie zostanie ponownie pobrana. Tekst notatki, pozostałe nagrania i historia uli pozostaną bez zmian.")) return;
+      if (!confirm("Usunąć nagranie głosowe z dnia " + dateKey + "?\n\nNa Androidzie usunięcie identycznego zsynchronizowanego nagrania zostanie przekazane do Windows. Na Windows usunięcie jest lokalne i ta sama wersja nie zostanie ponownie pobrana. Tekst notatki, pozostałe nagrania i historia uli pozostaną bez zmian.")) return;if(!await window.beeSafetyBackup()){alert('Nie wykonano kopii — usuwanie anulowane.');return;}
       try {
         if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
         if (activeVoiceObjectUrl) { URL.revokeObjectURL(activeVoiceObjectUrl); activeVoiceObjectUrl = null; }
@@ -3620,10 +3620,10 @@ if (searchInput && resultsContainer) {
     const now = new Date();
     const day = String(now.getDate()).padStart(2, "0");
     const month = String(now.getMonth() + 1).padStart(2, "0");
-    document.querySelectorAll("td.bee-today-focus").forEach(td => td.classList.remove("bee-today-focus"));
     const number = document.querySelector(`.day-number[data-day="${day}"][data-month="${month}"]`);
     const cell = number && number.closest("td");
-    if (cell) cell.classList.add("bee-today-focus");
+    document.querySelectorAll("td.bee-today-focus").forEach(td => {if(td!==cell)td.classList.remove("bee-today-focus");});
+    if (cell && !cell.classList.contains("bee-today-focus")) cell.classList.add("bee-today-focus");
   }
   window.beeMarkTodayPermanently = beeMarkTodayPermanently;
   // Oba przyciski korzystają z jednej, niezależnej funkcji nawigacji.
@@ -3985,7 +3985,7 @@ function startLiveGPS(){
 
         detectNearestApiary(lat, lon);
 
-        try { localStorage.setItem("lastLat", String(lat)); localStorage.setItem("lastLon", String(lon)); }
+        try { if(localStorage.getItem("lastLat")!==String(lat)) localStorage.setItem("lastLat", String(lat)); if(localStorage.getItem("lastLon")!==String(lon)) localStorage.setItem("lastLon", String(lon)); }
         catch (error) { console.warn("GPS: błąd zapisu pozycji", error); }
 
       }
@@ -4031,8 +4031,8 @@ function startGPSSaveLoop(){
 
         if(!isNaN(lat) && !isNaN(lon)){
 
-          localStorage.setItem("lastLat", lat);
-          localStorage.setItem("lastLon", lon);
+          if(localStorage.getItem("lastLat")!==String(lat)) localStorage.setItem("lastLat", lat);
+          if(localStorage.getItem("lastLon")!==String(lon)) localStorage.setItem("lastLon", lon);
 
           console.log("📍 GPS auto-save:", lat, lon);
         }
@@ -4517,12 +4517,12 @@ function getHiveData(){
 }
 
 // 🐝 ANALIZA ULI
-function analyzeHivesPro(){
+function analyzeHivesPro(snapshot){
 
   const box = document.getElementById("hive-analysis");
   if(!box) return;
 
-  const data = getHiveData();
+  const data = snapshot ? Object.fromEntries(Object.entries(snapshot).map(([k,v])=>[k,{...v}])) : getHiveData();
   if(Object.keys(data).length===0){
     box.innerHTML = "Brak danych";
     return;
@@ -4553,12 +4553,12 @@ function analyzeHivesPro(){
 }
 
 // 🏆 RANKING
-function generateHiveRanking(){
+function generateHiveRanking(snapshot){
 
   const box = document.getElementById("hive-ranking");
   if(!box) return;
 
-  const data = Object.entries(getHiveData());
+  const data = Object.entries(snapshot ? Object.fromEntries(Object.entries(snapshot).map(([k,v])=>[k,{...v}])) : getHiveData());
 
   data.forEach(([nr,d])=>{
     d.score = (d.inspections*30)+(d.feeding*20)+(d.treatment*20)+(d.honey*20)-(d.swarm*20);
@@ -4575,12 +4575,12 @@ function generateHiveRanking(){
 }
 
 // 🚨 ALERTY
-function generateHiveAlerts(){
+function generateHiveAlerts(snapshot){
 
   const box = document.getElementById("hive-alerts");
   if(!box) return;
 
-  const data = getHiveData();
+  const data = snapshot ? Object.fromEntries(Object.entries(snapshot).map(([k,v])=>[k,{...v}])) : getHiveData();
 
   let alerts=[];
 
@@ -4628,12 +4628,12 @@ function generateWeeklyPlanPro(){
 }
 
 // 🍯 PROGNOZA MIODU
-function generateHoneyForecast(){
+function generateHoneyForecast(snapshot){
 
   const box = document.getElementById("honey-forecast");
   if(!box) return;
 
-  const data = getHiveData();
+  const data = snapshot ? Object.fromEntries(Object.entries(snapshot).map(([k,v])=>[k,{...v}])) : getHiveData();
 
   let total=0;
 
@@ -4665,7 +4665,8 @@ function getHiveProfiles() {
 }
 
 function saveHiveProfiles(profiles) {
-  localStorage.setItem(getHiveProfilesKey(), JSON.stringify(profiles));
+  const key=getHiveProfilesKey(), value=JSON.stringify(profiles);
+  if(localStorage.getItem(key)!==value) localStorage.setItem(key,value);
 }
 
 function getDeletedHiveNumbers() {
@@ -4748,15 +4749,15 @@ function getHiveHealthAssessment(profile) {
   return { label: "Do obserwacji", level: "neutral", mark: "⚪" };
 }
 
-function renderHiveHealthSummary(profiles, count, deletedNumbers) {
+function renderHiveHealthSummary(profiles, count, deletedNumbers, visible) {
   const box = document.getElementById("hive-health-summary");
   if (!box) return;
-  const active = [];
-  for (let n = 1; n <= count; n++) {
-    if (!deletedNumbers.has(n) && beeHiveBelongsHere(n)) active.push(profiles[String(n)] || {});
+  const active = visible || [];
+  if (!visible) for (let n = 1; n <= count; n++) {
+    if (!deletedNumbers.has(n) && beeHiveBelongsHere(n)) active.push({health:getHiveHealthAssessment(profiles[String(n)] || {})});
   }
   const totals = { good: 0, warning: 0, critical: 0, neutral: 0 };
-  active.forEach(profile => totals[getHiveHealthAssessment(profile).level]++);
+  active.forEach(item => totals[item.health.level]++);
   box.textContent = "";
   [
     `🐝 Rodziny: ${active.length}`,
@@ -4786,21 +4787,25 @@ function renderHiveCards() {
   list.textContent = "";
 
   const deletedNumbers = getDeletedHiveNumbers();
-  renderHiveHealthSummary(profiles, count, deletedNumbers);
+  const visible = [];
   for (let number = 1; number <= count; number++) {
     if (deletedNumbers.has(number) || !beeHiveBelongsHere(number)) continue;
     const profile = profiles[String(number)] || {};
+    visible.push({number,profile,health:getHiveHealthAssessment(profile)});
+  }
+  renderHiveHealthSummary(profiles, count, deletedNumbers, visible);
+  const fragment = document.createDocumentFragment();
+  for (const {number,profile,health} of visible) {
     const card = document.createElement("div");
     card.className = "hive-card" + (number === selectedHiveNumber ? " active" : "");
 
     const title = document.createElement("strong");
     title.textContent = "🐝 Ul " + number;
-    const health = getHiveHealthAssessment(profile);
     const status = document.createElement("small");
     status.textContent = health.mark + " " + health.label;
     const details = document.createElement("small");
     const history = Array.isArray(profile.inspections) ? profile.inspections : [];
-    const latest = history.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))[0];
+    const latest = history.reduce((best, entry) => best === undefined || String(entry.date || "").localeCompare(String(best.date || "")) > 0 ? entry : best, undefined);
     details.textContent = [
       profile.strength ? "Siła: " + profile.strength : "",
       profile.queenYear ? "Rok matki: " + profile.queenYear : "",
@@ -4821,8 +4826,9 @@ function renderHiveCards() {
     });
 
     card.append(title, status, details, button);
-    list.appendChild(card);
+    fragment.appendChild(card);
   }
+  list.appendChild(fragment);
   // Liczba kart to liczba faktycznie widocznych rekordów, a nie najwyższy numer ula.
   // Np. Borysowszczyzna: 11, 12, 13, 14, 16, 17, 28 => 7 kart.
   beeUpdateVisibleHiveCount(list.children.length);
@@ -4918,8 +4924,8 @@ function beeFiRenderHistory(){
     info.textContent=[e.date,e.action==="dodanie"?"Dodano":"Wycofano",e.quantity+" × "+e.kind,e.reason||"",e.notes||""].filter(Boolean).join(" · ");
     const del=document.createElement("button");
     del.type="button"; del.textContent="🗑️ Usuń";
-    del.addEventListener("click",()=>{
-      if(!confirm("Usunąć tylko tę operację na ramkach z ula "+selectedHiveNumber+"?"))return;
+    del.addEventListener("click",async()=>{
+      if(!confirm("Usunąć tylko tę operację na ramkach z ula "+selectedHiveNumber+"?"))return;if(!await window.beeSafetyBackup()){alert('Nie wykonano kopii — usuwanie anulowane.');return;}
       const profiles=getHiveProfiles();
       const profile=profiles[String(selectedHiveNumber)]||getHiveProfile(selectedHiveNumber);
       profile.frameOperations=(profile.frameOperations||[]).filter(x=>x.id!==e.id);
@@ -5085,7 +5091,7 @@ function addHiveWithChosenNumber() {
   alert("Dodano kartę ula nr " + number + ". Możesz teraz uzupełnić jej dane.");
 }
 
-function deleteSelectedHive() {
+async function deleteSelectedHive() {
   const number = Number(selectedHiveNumber);
   const countInput = document.getElementById("hive-card-count");
   const count = Math.max(1, Math.min(100, Number(countInput && countInput.value) || 25));
@@ -5100,6 +5106,7 @@ function deleteSelectedHive() {
     return;
   }
 
+  if(!await window.beeSafetyBackup()){alert('Nie wykonano kopii — operacja anulowana.');return;}
   const profiles = getHiveProfiles();
   delete profiles[String(number)];
   saveHiveProfiles(profiles);
@@ -5291,10 +5298,10 @@ function removeHiveCalendarEvent(dateValue, exactText) {
   return true;
 }
 
-function deleteHiveSpecialRecord(type, recordId) {
+async function deleteHiveSpecialRecord(type, recordId) {
   const labels = { queenHistory: "zdarzenie dotyczące matki", splits: "wpis o odkładzie", harvests: "wpis o miodobraniu" };
   const label = labels[type];
-  if (!label || !confirm("Czy na pewno usunąć wybrany wpis (" + label + ")? Pozostałe wpisy, notatki i nagrania pozostaną bez zmian.")) return;
+  if (!label || !confirm("Czy na pewno usunąć wybrany wpis (" + label + ")? Pozostałe wpisy, notatki i nagrania pozostaną bez zmian.")) return;if(!await window.beeSafetyBackup()){alert('Nie wykonano kopii — usuwanie anulowane.');return;}
   const profiles = getHiveProfiles();
   const profile = profiles[String(selectedHiveNumber)];
   if (!profile || !Array.isArray(profile[type])) return;
@@ -5529,11 +5536,11 @@ function apiaryMapStatus(message) {
   if (el) el.textContent = message;
 }
 
+const beeMapWaiters=[];
 function loadApiaryMapLibrary(callback) {
   if (window.L) { callback(); return; }
   if (apiaryMapLibraryLoading) {
-    const wait = setInterval(() => { if (window.L) { clearInterval(wait); callback(); } }, 250);
-    setTimeout(() => clearInterval(wait), 12000);
+    beeMapWaiters.push(callback);
     return;
   }
   apiaryMapLibraryLoading = true;
@@ -5545,9 +5552,10 @@ function loadApiaryMapLibrary(callback) {
   }
   const script = document.createElement("script");
   script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-  script.onload = () => { apiaryMapLibraryLoading = false; callback(); };
+  beeMapWaiters.push(callback);
+  script.onload = () => { apiaryMapLibraryLoading = false; for(const cb of beeMapWaiters.splice(0)){try{cb();}catch(e){console.error(e);}} };
   script.onerror = () => {
-    apiaryMapLibraryLoading = false;
+    apiaryMapLibraryLoading = false; beeMapWaiters.length=0; script.remove();
     apiaryMapStatus("Nie udało się pobrać biblioteki mapy. Sprawdź internet. Współrzędne nadal są zapisane w kartach uli.");
   };
   document.head.appendChild(script);
@@ -5639,13 +5647,13 @@ function saveGPSForSelectedHive() {
   }, {enableHighAccuracy:true,timeout:20000,maximumAge:0});
 }
 
-function clearGPSForSelectedHive() {
+async function clearGPSForSelectedHive() {
   const profiles = getHiveProfiles();
   const profile = profiles[String(selectedHiveNumber)];
   if (!profile || (!Number.isFinite(Number(profile.apiaryLat)) && !Number.isFinite(Number(profile.apiaryLon)))) {
     apiaryMapStatus("Wybrany ul nie ma zapisanej lokalizacji."); return;
   }
-  if (!confirm("Usunąć wyłącznie lokalizację GPS ula " + selectedHiveNumber + "? Karta, notatki i historia pozostaną bez zmian.")) return;
+  if (!confirm("Usunąć wyłącznie lokalizację GPS ula " + selectedHiveNumber + "? Karta, notatki i historia pozostaną bez zmian.")) return;if(!await window.beeSafetyBackup()){alert('Nie wykonano kopii — usuwanie anulowane.');return;}
   delete profile.apiaryLat; delete profile.apiaryLon; delete profile.apiaryGpsAccuracy; delete profile.apiaryLocationUpdated;
   profiles[String(selectedHiveNumber)] = profile;
   saveHiveProfiles(profiles);
@@ -5826,7 +5834,7 @@ function stage5Render(){
   const hiveSelect=document.getElementById("stage5-hive");
   if(hiveSelect){const selected=hiveSelect.value;hiveSelect.replaceChildren(new Option("Cała pasieka / bez przypisania",""));profileEntries.sort((a,b)=>Number(a[0])-Number(b[0])).forEach(([n])=>hiveSelect.add(new Option("Ul "+n,n)));if([...hiveSelect.options].some(o=>o.value===selected))hiveSelect.value=selected;}
   const list=document.getElementById("stage5-finance-list");
-  if(list){list.replaceChildren();if(!records.length){list.textContent="Brak wpisów w wybranym roku.";}else records.forEach(item=>{const row=document.createElement("div");row.className="stage5-entry";const info=document.createElement("div");const title=document.createElement("strong");title.textContent=(item.kind==="income"?"Przychód":"Wydatek")+" · "+(item.category||"Bez kategorii");const details=document.createElement("small");details.textContent=(item.qty!=null?item.qty+" "+item.unit+" × "+stage5Money(item.price)+" · ":"")+(item.date||"")+" · "+(item.hive?"Ul "+item.hive+" · ":"")+(item.description||"Bez opisu");const amount=document.createElement("div");amount.textContent=(item.kind==="income"?"+":"−")+stage5Money(item.amount);amount.className=item.kind==="income"?"stage5-positive":"stage5-negative";info.append(title,details,amount);const del=document.createElement("button");del.type="button";del.textContent=item.warehouse?"W magazynie":"Usuń";del.addEventListener("click",()=>{if(item.warehouse){alert("Skoryguj dostawę w magazynie.");return;}if(!confirm("Usunąć tylko ten wpis finansowy?"))return;if(stage5SaveFinance(stage5GetFinance().filter(x=>x.id!==item.id)))stage5Render();});if(!item.warehouse){const edit=document.createElement("button");edit.type="button";edit.textContent="Edytuj";edit.onclick=()=>{for(const [k,v] of Object.entries({kind:item.kind,category:item.category,date:item.date,qty:item.qty??1,unit:item.unit??"szt.",price:item.price??item.amount,hive:item.hive,description:item.description}))document.getElementById("stage5-"+k).value=v??"";document.getElementById("stage5-save").dataset.edit=item.id;document.getElementById("stage5-save").textContent="Zapisz korektę";document.getElementById("stage5-price").dispatchEvent(new Event("input"));document.getElementById("stage5-income-heading").scrollIntoView();};row.append(info,edit,del);}else row.append(info,del);list.appendChild(row);});}
+  if(list){list.replaceChildren();if(!records.length){list.textContent="Brak wpisów w wybranym roku.";}else records.forEach(item=>{const row=document.createElement("div");row.className="stage5-entry";const info=document.createElement("div");const title=document.createElement("strong");title.textContent=(item.kind==="income"?"Przychód":"Wydatek")+" · "+(item.category||"Bez kategorii");const details=document.createElement("small");details.textContent=(item.qty!=null?item.qty+" "+item.unit+" × "+stage5Money(item.price)+" · ":"")+(item.date||"")+" · "+(item.hive?"Ul "+item.hive+" · ":"")+(item.description||"Bez opisu");const amount=document.createElement("div");amount.textContent=(item.kind==="income"?"+":"−")+stage5Money(item.amount);amount.className=item.kind==="income"?"stage5-positive":"stage5-negative";info.append(title,details,amount);const del=document.createElement("button");del.type="button";del.textContent=item.warehouse?"W magazynie":"Usuń";del.addEventListener("click",async()=>{if(item.warehouse){alert("Skoryguj dostawę w magazynie.");return;}if(!confirm("Usunąć tylko ten wpis finansowy?"))return;if(!await window.beeSafetyBackup()){alert('Nie wykonano kopii — operacja anulowana.');return;}if(stage5SaveFinance(stage5GetFinance().filter(x=>x.id!==item.id)))stage5Render();});if(!item.warehouse){const edit=document.createElement("button");edit.type="button";edit.textContent="Edytuj";edit.onclick=()=>{for(const [k,v] of Object.entries({kind:item.kind,category:item.category,date:item.date,qty:item.qty??1,unit:item.unit??"szt.",price:item.price??item.amount,hive:item.hive,description:item.description}))document.getElementById("stage5-"+k).value=v??"";document.getElementById("stage5-save").dataset.edit=item.id;document.getElementById("stage5-save").textContent="Zapisz korektę";document.getElementById("stage5-price").dispatchEvent(new Event("input"));document.getElementById("stage5-income-heading").scrollIntoView();};row.append(info,edit,del);}else row.append(info,del);list.appendChild(row);});}
   const harvestBox=document.getElementById("stage5-harvest-summary");
   if(harvestBox){harvestBox.replaceChildren();if(!harvests.length)harvestBox.textContent="Brak zapisanych zbiorów w wybranym roku.";else{const byType={};harvests.forEach(x=>{const key=x.type||"Nieokreślony";byType[key]=(byType[key]||0)+Number(x.kg||0);});Object.entries(byType).sort((a,b)=>b[1]-a[1]).forEach(([type,kg])=>{const line=document.createElement("div");line.className="stage5-entry";const span=document.createElement("span");span.textContent=type;const strong=document.createElement("strong");strong.textContent=kg.toLocaleString("pl-PL",{maximumFractionDigits:1})+" kg";line.append(span,strong);harvestBox.appendChild(line);});const total=document.createElement("p");total.innerHTML="<b>Łącznie: "+honey.toLocaleString("pl-PL",{maximumFractionDigits:1})+" kg z "+harvests.length+" wpisów</b>";harvestBox.appendChild(total);}}
 }
@@ -5926,7 +5934,7 @@ function beeFeedingInit(){
  const years=[...new Set([year(),...all.map(m=>Number(m.date.slice(0,4)))])].sort((a,b)=>b-a);$('report').innerHTML=years.map(y=>`<p><b>${y}</b></p>`+['pasieka_1','pasieka_2','Razem'].map(a=>{const ls=all.filter(m=>m.date.startsWith(String(y))&&(a==='Razem'||m.apiary===a));return `<div>${a}: ${new Set(ls.map(m=>m.apiary+':'+m.hive)).size} uli · ${line(totals(ls))}</div>`;}).join('')).join('');preview();}
  function commit(items,moves){if(new TextEncoder().encode(JSON.stringify({inventory:items,movements:moves})).length>750000){alert('Magazyn przekracza bezpieczny limit synchronizacji.');return false;}if(!s6WritePair(items,moves))return false;s6Render();render();return true;}
  $('save').onclick=()=>{try{const c=calc(),date=$('date').value,priceInput=num($('price').value);if(!date||!Number.isFinite(c.qty)||c.qty<=0||!Number.isFinite(priceInput)||priceInput<0)throw Error('Sprawdź datę, ilość i cenę.');const items=s6Read('inventory'),moves=s6Read('movements'),item=items.find(x=>x.id===$('product').value&&x.unit==='kg');if(!item)throw Error('Wybierz właściwy produkt w kg.');const group=$('group').value.trim(),ns=editing?[hive()]:group?[...new Set(group.split(',').map(x=>x.trim()))]:[hive()];if(ns.some(n=>!/^\d+$/.test(n)||!beeHiveBelongsHere(Number(n))||getDeletedHiveNumbers().has(Number(n))||!document.querySelector('[data-hive-number="'+n+'"]')&&!Object.hasOwn(getHiveProfiles(),n)&&n!==hive()))throw Error('Sprawdź numery uli w bieżącej pasiece.');if(editing){const old=moves.find(m=>m.id===editing&&m.feeding&&m.apiary===api()&&String(m.hive)===hive()),prev=items.find(x=>x.id===old?.itemId);if(!old||!prev)throw Error('Wpis zmienił się lub brak produktu.');s6Adjust(prev,Number(old.qty),old.cost??(s6Price(prev)==null?null:s6Cost(old.qty,s6Price(prev))));moves.splice(moves.indexOf(old),1);}if(round(c.qty*ns.length)>Number(item.qty))throw Error('Za mało produktu w magazynie.');if(!confirm(`Zapisać ${ns.length} dawek i rozliczyć ${fmt(c.qty*ns.length)} kg produktu ${item.name}?`))return;const price=s6Price(item);if(price==null)throw Error("Ustaw cenę produktu w magazynie.");for(const n of ns){const cost=c.qty===Number(item.qty)?s6Value(item):s6Cost(c.qty,price);s6Adjust(item,-c.qty,-cost);moves.push({price,cost,id:editing||'feed-'+crypto.randomUUID(),apiary:api(),hive:n,itemId:item.id,name:item.name,unit:'kg',kind:'out',qty:c.qty,date,note:'Dokarmianie '+season(),feeding:{...c,season:season(),price,cost}});}if(commit(items,moves)){reset();render();}}catch(e){alert(e.message);}};
- $('history').onclick=e=>{const id=e.target.dataset.feedEdit||e.target.dataset.feedDelete;if(!id)return;const moves=s6Read('movements'),m=moves.find(x=>x.id===id&&x.feeding&&x.apiary===api()&&String(x.hive)===hive());if(!m)return;if(e.target.dataset.feedEdit){editing=id;for(const k of ['type','ratio','amount','price'])$(k).value=m.feeding[k];$('date').value=m.date;$('product').value=m.itemId;$('group').disabled=true;$('cancel').hidden=false;$('save').textContent='Zapisz korektę';preview();return;}const items=s6Read('inventory'),item=items.find(x=>x.id===m.itemId);if(!item)return alert('Brak produktu — nie można skorygować magazynu.');if(confirm('Usunąć dawkę i przywrócić pokarm do magazynu?')){try{s6Adjust(item,Number(m.qty),m.cost??(s6Price(item)==null?null:s6Cost(m.qty,s6Price(item))));}catch(e){return alert(e.message);}if(commit(items,moves.filter(x=>x.id!==id)))reset();}};
+ $('history').onclick=async e=>{const id=e.target.dataset.feedEdit||e.target.dataset.feedDelete;if(!id)return;const moves=s6Read('movements'),m=moves.find(x=>x.id===id&&x.feeding&&x.apiary===api()&&String(x.hive)===hive());if(!m)return;if(e.target.dataset.feedEdit){editing=id;for(const k of ['type','ratio','amount','price'])$(k).value=m.feeding[k];$('date').value=m.date;$('product').value=m.itemId;$('group').disabled=true;$('cancel').hidden=false;$('save').textContent='Zapisz korektę';preview();return;}const items=s6Read('inventory'),item=items.find(x=>x.id===m.itemId);if(!item)return alert('Brak produktu — nie można skorygować magazynu.');if(confirm('Usunąć dawkę i przywrócić pokarm do magazynu?')){if(!await window.beeSafetyBackup()){alert('Nie wykonano kopii — operacja anulowana.');return;}try{s6Adjust(item,Number(m.qty),m.cost??(s6Price(item)==null?null:s6Cost(m.qty,s6Price(item))));}catch(e){return alert(e.message);}if(commit(items,moves.filter(x=>x.id!==id)))reset();}};
  $('plan').onclick=()=>{const p={};for(const k of ['initial','current','target','portion','eff']){const v=$(k).value;if(v!==''&&(!Number.isFinite(num(v))||num(v)<0))return alert('Sprawdź wartości.');p[k]=v===''?'':num(v);}if(p.eff!==''&&(p.eff<=0||p.eff>1)||p.portion!==''&&p.portion<=0)return alert('Sprawdź przelicznik i pojemność.');for(const k of ['end','next','status'])p[k]=$(k).value;const profiles=getHiveProfiles(),profile=getHiveProfile(selectedHiveNumber);profile.feedingPlans={...profile.feedingPlans,[key()]:p};profile.updatedAt=new Date().toISOString();profiles[hive()]=profile;try{saveHiveProfiles(profiles);render();alert('Zapisano plan.');}catch(e){alert('Nie udało się zapisać planu.');}};
  $('product').onchange=preview;$('cancel').onclick=reset;for(const k of ['year','season'])$(k).onchange=()=>{context='';render();};for(const k of ['amount','type','ratio'])$(k).oninput=preview;root.addEventListener('toggle',render);window.beeFeedingRender=()=>{if(root.open)render();};setInterval(()=>{if(!root.open||document.hidden)return;const s=api()+hive()+localStorage.getItem(s6Key('inventory'))+localStorage.getItem(s6Key('movements'))+localStorage.getItem(getHiveProfilesKey());if(s!==signature){signature=s;render();}},3000);
 }
@@ -5938,12 +5946,12 @@ function initStage6(){
  const localDate=new Date();const today=[localDate.getFullYear(),String(localDate.getMonth()+1).padStart(2,"0"),String(localDate.getDate()).padStart(2,"0")].join("-");document.getElementById("s6-move-date").value=today;
  for(const id of ['s6-qty','s6-price','s6-unit']){document.getElementById(id).addEventListener('input',s6AddPreview);document.getElementById(id).addEventListener('change',s6AddPreview);}s6AddPreview();
  document.getElementById("s6-add").addEventListener("click",()=>{const name=document.getElementById("s6-name").value.trim(),qty=Number(document.getElementById("s6-qty").value),min=Number(document.getElementById("s6-min").value);if(!name){alert("Podaj nazwę pozycji.");return;}if(!Number.isFinite(qty)||qty<0||!Number.isFinite(min)||min<0){alert("Sprawdź ilość i próg minimalny.");return;}const raw=document.getElementById("s6-price").value,price=raw===""?null:Number(raw);if(price!==null&&(!Number.isFinite(price)||price<0))return alert("Sprawdź cenę.");const a=s6Read("inventory");a.push({price,value:price===null?null:s6Cost(qty,price),id:"stk-"+Date.now()+"-"+Math.random().toString(36).slice(2,7),name,category:document.getElementById("s6-category").value,qty,unit:document.getElementById("s6-unit").value,min,place:document.getElementById("s6-place").value.trim(),expiry:document.getElementById("s6-expiry").value,notes:document.getElementById("s6-notes").value.trim()});if(s6Write("inventory",a)){["s6-name","s6-place","s6-expiry","s6-notes"].forEach(id=>document.getElementById(id).value="");document.getElementById("s6-qty").value="0";document.getElementById("s6-price").value="";s6AddPreview();s6Render();}});
- document.getElementById("s6-inventory-list").addEventListener("click",e=>{const pb=e.target.closest("[data-s6-price]");if(pb){const items=s6Read("inventory"),x=items.find(x=>x.id===pb.dataset.s6Price);if(!x)return;const raw=prompt("Cena za 1 "+x.unit+" (wycena bieżącego zapasu, bez zmiany historii)",s6Price(x)??"");if(raw===null)return;const p=Number(raw.replace(",","."));if(!raw.trim()||!Number.isFinite(p)||p<0)return alert("Nieprawidłowa cena.");x.price=p;x.value=s6Cost(x.qty,p);if(s6Write("inventory",items))s6Render();return;}const b=e.target.closest("[data-s6-delete]");if(!b)return;const id=b.dataset.s6Delete,item=s6Read("inventory").find(x=>x.id===id);if(s6Read("movements").some(m=>m.itemId===id&&m.feeding)){alert("Produkt powiązany z historią dokarmiania — nie można usunąć.");return;}if(!item||!confirm("Usunąć z magazynu pozycję: "+item.name+"? Historia operacji pozostanie zachowana."))return;const purge=confirm("Czy dodatkowo usunąć historię operacji WYŁĄCZNIE produktu "+item.name+"? Anuluj = zachowaj historię.");if(purge){const before=s6Read("movements");if(before.some(m=>m.itemId===id&&m.booked))return alert("Historia zawiera zaksięgowane zakupy. Zachowaj historię.");if(!s6WritePair(s6Read("inventory").filter(x=>x.id!==id),before.filter(x=>x.itemId!==id)))return;}else if(!s6Write("inventory",s6Read("inventory").filter(x=>x.id!==id)))return;s6Render();});
- document.getElementById("s6-movement-list").addEventListener("click", e => {
+ document.getElementById("s6-inventory-list").addEventListener("click",async e=>{const pb=e.target.closest("[data-s6-price]");if(pb){const items=s6Read("inventory"),x=items.find(x=>x.id===pb.dataset.s6Price);if(!x)return;const raw=prompt("Cena za 1 "+x.unit+" (wycena bieżącego zapasu, bez zmiany historii)",s6Price(x)??"");if(raw===null)return;const p=Number(raw.replace(",","."));if(!raw.trim()||!Number.isFinite(p)||p<0)return alert("Nieprawidłowa cena.");x.price=p;x.value=s6Cost(x.qty,p);if(s6Write("inventory",items))s6Render();return;}const b=e.target.closest("[data-s6-delete]");if(!b)return;const id=b.dataset.s6Delete,item=s6Read("inventory").find(x=>x.id===id);if(s6Read("movements").some(m=>m.itemId===id&&m.feeding)){alert("Produkt powiązany z historią dokarmiania — nie można usunąć.");return;}if(!item||!confirm("Usunąć z magazynu pozycję: "+item.name+"? Historia operacji pozostanie zachowana."))return;const purge=confirm("Czy dodatkowo usunąć historię operacji WYŁĄCZNIE produktu "+item.name+"? Anuluj = zachowaj historię.");if(!await window.beeSafetyBackup()){alert('Nie wykonano kopii — operacja anulowana.');return;}if(purge){const before=s6Read("movements");if(before.some(m=>m.itemId===id&&m.booked))return alert("Historia zawiera zaksięgowane zakupy. Zachowaj historię.");if(!s6WritePair(s6Read("inventory").filter(x=>x.id!==id),before.filter(x=>x.itemId!==id)))return;}else if(!s6Write("inventory",s6Read("inventory").filter(x=>x.id!==id)))return;s6Render();});
+ document.getElementById("s6-movement-list").addEventListener("click", async e => {
    const btn=e.target.closest("[data-s6-move-delete]"); if(!btn)return;
    const id=btn.dataset.s6MoveDelete,moves=s6Read("movements"),move=moves.find(m=>m.id===id);
    if(move?.feeding){alert("Skoryguj dawkę w karcie ula.");return;}
-   if(!move || !confirm("Usunąć operację: " + move.name + " (" + move.qty + " " + move.unit + ")? Stan magazynu zostanie skorygowany."))return;
+   if(!move || !confirm("Usunąć operację: " + move.name + " (" + move.qty + " " + move.unit + ")? Stan magazynu zostanie skorygowany."))return;if(!await window.beeSafetyBackup()){alert('Nie wykonano kopii — operacja anulowana.');return;}
    const items=s6Read("inventory"),item=items.find(x=>x.id===move.itemId);
    if(!item){alert("Nie można skorygować stanu: pozycja magazynowa została usunięta. Operacja pozostaje w historii.");return;}
    const next=Number((Number(item.qty)+(move.kind==="in"?-Number(move.qty):Number(move.qty))).toFixed(3));
@@ -6007,11 +6015,13 @@ if (savedGPS === "true" && navigator.geolocation) {
   });
 
   // Pogoda jest pobierana dopiero po wyborze pasieki.
-  if(typeof analyzeHivesPro === "function") analyzeHivesPro();
-  if(typeof generateHiveRanking === "function") generateHiveRanking();
-  if(typeof generateHiveAlerts === "function") generateHiveAlerts();
+  // Jedna migawka kalendarza dla analiz startowych; bez trwałego cache.
+  const startupHiveStats = getHiveData();
+  if(typeof analyzeHivesPro === "function") analyzeHivesPro(startupHiveStats);
+  if(typeof generateHiveRanking === "function") generateHiveRanking(startupHiveStats);
+  if(typeof generateHiveAlerts === "function") generateHiveAlerts(startupHiveStats);
   if(typeof generateWeeklyPlanPro === "function") generateWeeklyPlanPro();
-  if(typeof generateHoneyForecast === "function") generateHoneyForecast();
+  if(typeof generateHoneyForecast === "function") generateHoneyForecast(startupHiveStats);
   if(typeof runAIModule === "function") runAIModule();
   if(typeof loadApiaryData === "function") loadApiaryData();
   initHiveManagement();
@@ -6020,7 +6030,6 @@ if (savedGPS === "true" && navigator.geolocation) {
   initApiaryChooser();
 
   const hivesCountInput = document.getElementById("hivesCount");
-  const saveFamilyNotesBtn = document.getElementById("saveFamilyNotesBtn");
 
   if(hivesCountInput){
     hivesCountInput.addEventListener('change', function(){
@@ -6028,11 +6037,6 @@ if (savedGPS === "true" && navigator.geolocation) {
     });
   }
 
-  if(saveFamilyNotesBtn){
-    saveFamilyNotesBtn.addEventListener('click', function(){
-      if(typeof saveFamilyNotes === "function") saveFamilyNotes();
-    });
-  }
 
   setInterval(() => {
     if(!document.hidden && typeof loadWeatherAndAssist === "function"){
@@ -6154,7 +6158,7 @@ if ("serviceWorker" in navigator) {
         if(!(rec.blob instanceof Blob)) throw new Error('Nie można odczytać jednego z nagrań. Eksport przerwany.');
         voice.push({key:rec.key,dateKey:rec.dateKey,mimeType:rec.mimeType||rec.blob.type||'audio/webm',updatedAt:rec.updatedAt,base64:bytesToBase64(new Uint8Array(await rec.blob.arrayBuffer()))});
       }
-      const backup={format:'bee-assistant-pro-backup',version:1,createdAt:new Date().toISOString(),storage,voice};
+      const backup={format:'bee-assistant-pro-backup',version:1,createdAt:new Date().toISOString(),storage,voice,sha256:await beeDataSafety.hash({storage,voice})};
       const filename='kopia-pasieki-'+new Date().toISOString().slice(0,10)+'.json';
       preparedBackupFile=new File([JSON.stringify(backup)],filename,{type:'application/json'});
       const shareButton=document.getElementById('bee-backup-share');
@@ -6181,7 +6185,7 @@ if ("serviceWorker" in navigator) {
     const file=fileInput?.files?.[0];if(!file){report('Najpierw wybierz plik kopii JSON.');return;}
     this.disabled=true; report('Sprawdzanie kopii…');
     try{
-      const data=JSON.parse(await file.text());
+      const data=JSON.parse(await file.text());await beeDataSafety.verify(data);
       if(data?.format!=='bee-assistant-pro-backup'||data.version!==1||!data.storage||typeof data.storage!=='object'||Array.isArray(data.storage)||!Array.isArray(data.voice))throw new Error('Nieprawidłowy format kopii.');
       const keys=Object.keys(data.storage);
       if(keys.length>100000||data.voice.length>10000)throw new Error('Kopia przekracza dopuszczalną liczbę rekordów.');
@@ -6196,14 +6200,9 @@ if ("serviceWorker" in navigator) {
       if(!confirm('Przywrócić brakujące wpisy z kopii? Obecne dane pozostaną bez zmian.')){report('Anulowano przywracanie.');return;}
       const db=await openBackupVoiceDb();
       // Import jest niedestrukcyjny: brak usuwania lub nadpisywania obecnych rekordów.
-      const addedVoice=await putMissingVoice(db,voice);
-      let addedKeys=0,failedKeys=0;
-      for(const key of keys){
-        if(localStorage.getItem(key)!==null)continue;
-        try{localStorage.setItem(key,data.storage[key]);addedKeys++;}
-        catch(err){failedKeys++;console.error('Nie zapisano wpisu',key,err);}
-      }
-      report('Przywrócono '+addedKeys+' nowych wpisów i '+addedVoice+' nagrań.'+(failedKeys?' Nie udało się zapisać '+failedKeys+' wpisów (możliwy brak miejsca).':'')+' Odśwież stronę, aby zobaczyć dane.');
+      if(!await window.beeSafetyBackup())throw Error('Nie wykonano kopii przed importem');
+      const result=await beeDataSafety.importMissing(db,data.storage,voice);
+      report('Przywrócono '+result.keys+' wpisów i '+result.voice+' nagrań. Odśwież stronę.');
     }catch(err){console.error(err);report('Błąd przywracania: '+err.message);}
     finally{this.disabled=false;}
   });
@@ -6273,8 +6272,8 @@ if ("serviceWorker" in navigator) {
         if(el('save'))el('save').textContent='💾 Zapisz zmiany';if(el('cancel'))el('cancel').hidden=false;
         el('date')?.scrollIntoView({behavior:'smooth',block:'center'});status('Edytujesz przegląd z '+(entry.date||'wybranej daty')+'.');
       });
-      const del=document.createElement('button');del.type='button';del.textContent='🗑️ Usuń';del.addEventListener('click',()=>{
-        if(!confirm('Usunąć ten przegląd ula '+selectedHiveNumber+'? Inne wpisy i nagrania pozostaną bez zmian.'))return;
+      const del=document.createElement('button');del.type='button';del.textContent='🗑️ Usuń';del.addEventListener('click',async()=>{
+        if(!confirm('Usunąć ten przegląd ula '+selectedHiveNumber+'? Inne wpisy i nagrania pozostaną bez zmian.'))return;if(!await window.beeSafetyBackup()){alert('Nie wykonano kopii — usuwanie anulowane.');return;}
         const profiles=getHiveProfiles(),key=String(selectedHiveNumber),p=profiles[key];if(!p||!Array.isArray(p.inspections))return;
         const pos=p.inspections.findIndex(x=>x.id===entry.id && x.type==='przegląd szczegółowy');if(pos<0)return;
         p.inspections.splice(pos,1);p.updatedAt=new Date().toISOString();profiles[key]=p;
@@ -6323,9 +6322,9 @@ if ("serviceWorker" in navigator) {
   else rows.push({id:'task-'+Date.now()+'-'+Math.random().toString(36).slice(2),title,date,hive,priority,notes,status:'open',createdAt:new Date().toISOString()});
   try{write(rows);reset();render();msg('Zadanie zapisane.');}catch(e){msg('Nie udało się zapisać: '+e.message);}
  }
- function update(id,action){
+ async function update(id,action){
   const rows=read(),task=rows.find(x=>x.id===id);if(!task)return;
-  if(action==='delete'){if(!confirm('Usunąć zadanie „'+task.title+'”? Pozostałe dane pozostaną bez zmian.'))return;const index=rows.indexOf(task);rows.splice(index,1);}
+  if(action==='delete'){if(!confirm('Usunąć zadanie „'+task.title+'”? Pozostałe dane pozostaną bez zmian.'))return;if(!await window.beeSafetyBackup()){alert('Nie wykonano kopii — operacja anulowana.');return;}const index=rows.indexOf(task);rows.splice(index,1);}
   else if(action==='done')task.status=task.status==='done'?'open':'done';
   else if(action==='postpone'){
    const base=new Date((task.date||today())+'T12:00:00');if(isNaN(base.getTime()))return;
@@ -6562,7 +6561,7 @@ if ("serviceWorker" in navigator) {
       checked=null;apply.disabled=true;
       const file=input.files?.[0];if(!file){say('Wybierz plik JSON.');return;}
       try{
-        const data=JSON.parse(await file.text());
+        const data=JSON.parse(await file.text());await beeDataSafety.verify(data);
         if(data?.format!=='bee-assistant-pro-backup'||data.version!==1||!data.storage||Array.isArray(data.storage)||!Array.isArray(data.voice))throw Error('Niepoprawny format kopii.');
         const keys=Object.keys(data.storage);if(keys.length>100000||data.voice.length>10000)throw Error('Zbyt wiele rekordów.');
         if(keys.some(k=>typeof data.storage[k]!=='string'))throw Error('Niepoprawny wpis localStorage.');
@@ -6582,7 +6581,7 @@ if ("serviceWorker" in navigator) {
       try{
         if(currentMeaningful()>0||(await voiceCount(db))>0){say('⛔ W międzyczasie pojawiły się dane. Import anulowany.');return;}
         if(!confirm('IMPORT TESTOWY wyłącznie w pustym profilu. Nie używaj tego na Androidzie ani Windows z danymi. Kontynuować?'))return;
-        const {data}=checked;
+        const {data}=checked;await beeDataSafety.verify(data);if(!await window.beeSafetyBackup())throw Error("Nie wykonano kopii przed importem");
         const added=[];
         try{
           for(const [k,v] of Object.entries(data.storage)){
@@ -6613,12 +6612,14 @@ if ("serviceWorker" in navigator) {
   function init(){const file=$('bee-backup-file'),preview=$('bee-controlled-preview'),apply=$('bee-controlled-apply'),status=$('bee-controlled-status');if(!file||!preview||!apply||!status)return;
     const say=s=>status.textContent=s;
     file.addEventListener('change',()=>{prepared=null;apply.disabled=true;say('');});
-    preview.addEventListener('click',async()=>{prepared=null;apply.disabled=true;const f=file.files?.[0];if(!f){say('Najpierw wybierz scalony plik JSON.');return;}preview.disabled=true;let db;try{const data=JSON.parse(await f.text());validate(data);db=await dbOpen();const current=await voiceAll(db),voiceKeys=new Set(current.map(v=>v.key));const missing=[],same=[],conflicts=[];for(const [k,v] of Object.entries(data.storage)){const existing=localStorage.getItem(k);if(existing===null)missing.push(k);else if(existing===v)same.push(k);else conflicts.push(k);}const newVoices=data.voice.filter(v=>!voiceKeys.has(v.key));const voiceConflicts=data.voice.filter(v=>voiceKeys.has(v.key));prepared={file:f,data,missing,same,conflicts,newVoices,voiceConflicts};apply.disabled=false;say('PODGLĄD — NIC NIE ZMIENIONO\nBrakujące klucze: '+missing.length+'\nIdentyczne: '+same.length+'\nRóżne (pozostaną nietknięte): '+conflicts.length+'\nNowe nagrania: '+newVoices.length+'\nNagrania o istniejącym kluczu (pozostaną nietknięte): '+voiceConflicts.length+'\n\nKliknij „Importuj tylko brakujące”, aby wykonać kopię bezpieczeństwa i dodać wyłącznie brakujące dane. Konflikty zostaną zapisane w osobnym raporcie.');}catch(e){say('Błąd podglądu: '+e.message);}finally{db?.close();preview.disabled=false;}});
+    preview.addEventListener('click',async()=>{prepared=null;apply.disabled=true;const f=file.files?.[0];if(!f){say('Najpierw wybierz scalony plik JSON.');return;}preview.disabled=true;let db;try{const data=JSON.parse(await f.text());validate(data);await beeDataSafety.verify(data);db=await dbOpen();const current=await voiceAll(db),voiceKeys=new Set(current.map(v=>v.key));const missing=[],same=[],conflicts=[];for(const [k,v] of Object.entries(data.storage)){const existing=localStorage.getItem(k);if(existing===null)missing.push(k);else if(existing===v)same.push(k);else conflicts.push(k);}const newVoices=data.voice.filter(v=>!voiceKeys.has(v.key));const voiceConflicts=data.voice.filter(v=>voiceKeys.has(v.key));prepared={file:f,data,missing,same,conflicts,newVoices,voiceConflicts};apply.disabled=false;say('PODGLĄD — NIC NIE ZMIENIONO\nBrakujące klucze: '+missing.length+'\nIdentyczne: '+same.length+'\nRóżne (pozostaną nietknięte): '+conflicts.length+'\nNowe nagrania: '+newVoices.length+'\nNagrania o istniejącym kluczu (pozostaną nietknięte): '+voiceConflicts.length+'\n\nKliknij „Importuj tylko brakujące”, aby wykonać kopię bezpieczeństwa i dodać wyłącznie brakujące dane. Konflikty zostaną zapisane w osobnym raporcie.');}catch(e){say('Błąd podglądu: '+e.message);}finally{db?.close();preview.disabled=false;}});
     apply.addEventListener('click',async()=>{if(!prepared||file.files?.[0]!==prepared.file)return;apply.disabled=true;let db;try{db=await dbOpen();const p=prepared;const local=await snapshot(db);download(local,'BEE_KOPIA_PRZED_IMPORTEM_'+new Date().toISOString().slice(0,10)+'.json');const report={format:'bee-assistant-pro-conflicts',createdAt:new Date().toISOString(),note:'Konflikty NIE zostały nadpisane. Porównaj oba warianty przed dalszym scalaniem.',conflicts:p.conflicts.map(k=>({key:k,local:local.storage[k],incoming:p.data.storage[k]})),voiceExisting:p.voiceConflicts.map(v=>({key:v.key,dateKey:v.dateKey}))};download(report,'BEE_KONFLIKTY_DO_WERYFIKACJI.json');
       if(!confirm('Pobrano kopię bezpieczeństwa i raport konfliktów. Sprawdź, czy oba pliki są zapisane na urządzeniu. Import doda TYLKO brakujące klucze i nagrania. Istniejące wpisy pozostaną bez zmian. Kontynuować?')){say('Import anulowany. Kopia i raport zostały przygotowane.');return;}
       // Ponowna kontrola bieżącego stanu przed zapisem.
       const voicesNow=new Set((await voiceAll(db)).map(v=>v.key));const keys=Object.entries(p.data.storage).filter(([k])=>localStorage.getItem(k)===null);const voices=p.data.voice.filter(v=>!voicesNow.has(v.key));
-      const added=[];let voiceAdded=0;try{for(const [k,v] of keys){localStorage.setItem(k,v);added.push(k);}for(const v of voices){const raw=atob(v.base64),bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));await new Promise((ok,no)=>{const tx=db.transaction('voiceNotes','readwrite');tx.objectStore('voiceNotes').add({key:v.key,dateKey:v.dateKey||'',mimeType:v.mimeType||'audio/webm',updatedAt:v.updatedAt||'',blob:new Blob([bytes],{type:v.mimeType||'audio/webm'})});tx.oncomplete=ok;tx.onerror=()=>no(tx.error);tx.onabort=()=>no(tx.error);});voiceAdded++;}}catch(err){for(const k of added)if(localStorage.getItem(k)===p.data.storage[k])localStorage.removeItem(k);throw Error('Niepełny import: '+err.message+'. Zachowaj kopię sprzed importu.');}
+      if(!await window.beeSafetyBackup())throw Error('Nie wykonano kopii przed importem');
+      const records=voices.map(v=>({key:v.key,dateKey:v.dateKey||'',mimeType:v.mimeType||'audio/webm',updatedAt:v.updatedAt||'',blob:new Blob([Uint8Array.from(atob(v.base64),c=>c.charCodeAt(0))],{type:v.mimeType||'audio/webm'})}));
+      const result=await beeDataSafety.importMissing(db,Object.fromEntries(keys),records);const added={length:result.keys},voiceAdded=result.voice;
       prepared=null;say('✅ Dodano '+added.length+' brakujących kluczy i '+voiceAdded+' nagrań. Nie zmieniono istniejących wpisów. Konflikty pozostają nierozstrzygnięte. Sprawdź aplikację i zachowaj oba pobrane pliki. Firestore NIE synchronizowano.');
     }catch(e){say('⛔ '+e.message);}finally{db?.close();}});
   }
@@ -6777,9 +6778,9 @@ if ("serviceWorker" in navigator) {
       const info=document.createElement('span');
       info.textContent=r.date+' — '+r.methodLabel+': '+Number(r.result).toLocaleString('pl-PL',{maximumFractionDigits:2})+' '+r.unit+' ('+r.mites+' roztoczy'+(r.divisor?' / '+r.divisor:'')+')'+(r.notes?' — '+r.notes:'');
       const del=document.createElement('button');del.type='button';del.textContent='🗑️ Usuń';
-      del.addEventListener('click',()=>{
+      del.addEventListener('click',async()=>{
         const now=context();if(!now||now.n!==c.n)return;
-        if(!confirm('Usunąć wyłącznie ten pomiar warrozy z ula '+c.n+'?'))return;
+        if(!confirm('Usunąć wyłącznie ten pomiar warrozy z ula '+c.n+'?'))return;if(!await window.beeSafetyBackup()){alert('Nie wykonano kopii — usuwanie anulowane.');return;}
         const current=now.profiles[String(c.n)]||window.getHiveProfile(c.n);
         current.varroaMeasurements=(Array.isArray(current.varroaMeasurements)?current.varroaMeasurements:[]).filter(x=>x.id!==r.id);
         current.updatedAt=new Date().toISOString();now.profiles[String(c.n)]=current;
@@ -7247,6 +7248,22 @@ if ("serviceWorker" in navigator) {
 </section>
 <script>
 window.beeExitModules={};
+window.beeSyncPro=(()=>{
+ const key='bee-sync-pro-history', pendingKey='bee-sync-pro-pending';let active=false,all=false;
+ const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??f}catch(_){return f}};
+ const put=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+ const device=/Android/i.test(navigator.userAgent)?'Android':/Windows/i.test(navigator.userAgent)?'Windows':'Inne';
+ function render(){const e=document.getElementById('bee-sync-pro-report');if(e)e.textContent=device+' | '+(navigator.onLine?'Online':'Offline')+'\nOczekujące próby: '+Object.keys(read(pendingKey,{})).join(', ')+'\n'+read(key,[]).slice(0,12).map(x=>x.time+' '+x.module+': '+x.result).join('\n');}
+ function mark(n,result){put(key,[{time:new Date().toISOString(),module:n,result},...read(key,[])].slice(0,30));render();}
+ function enqueue(n){const p=read(pendingKey,{});p[n]={...p[n],time:Date.now(),attempts:p[n]?.attempts||0,token:crypto.randomUUID()};put(pendingKey,p);return p[n].token;}
+ async function execute(n,fn){const existing=read(pendingKey,{})[n];const token=!active&&existing?.token?existing.token:enqueue(n);if(active||Object.values(window.beeExitModules||{}).some(m=>m.busy()))return false;active=true;const work=async()=>{try{if(!navigator.onLine)return false;const queued=read(pendingKey,{});if(queued[n]?.token===token){queued[n].attempts++;put(pendingKey,queued);}window.beeV9.budget();if(!await window.beeSafetyBackup())throw Error('Brak zweryfikowanej kopii przed synchronizacją');const result=await fn();if(!await window.beeSafetyBackup())throw Error('Brak kopii po synchronizacji');if(!result?.ok){mark(n,result?.conflicts?'Konflikty — wymagają sprawdzenia':'Brak potwierdzenia modułu');return false;}const p=read(pendingKey,{});if(p[n]?.token===token)delete p[n];put(pendingKey,p);mark(n,'Potwierdzono zakończenie modułu');return true;}catch(e){mark(n,'Wstrzymano: '+e.message);return false;}};try{return await (navigator.locks?navigator.locks.request('bee-sync-pro',{ifAvailable:true},lock=>lock?work():false):work());}catch(e){mark(n,'Błąd blokady: '+e.message);return false;}finally{active=false;render();}}
+ async function runAll(){if(all||active)return;all=true;const btn=document.getElementById('bee-sync-pro-all');if(btn)btn.disabled=true;try{for(const [n,m] of Object.entries(window.beeExitModules||{})){if(window.beeExitPaused)break;enqueue(n);try{await m.manual();}catch(e){mark(n,'Błąd modułu: '+e.message);}}}finally{all=false;if(btn)btn.disabled=false;render();}}
+ async function retry(){if(all||active||window.beeExitPaused||document.hidden||!navigator.onLine)return;all=true;try{for(const n of Object.keys(read(pendingKey,{}))){const m=window.beeExitModules[n];if(m&&!window.beeExitPaused){try{await m.manual();}catch(e){mark(n,'Błąd ponowienia: '+e.message);}}}}finally{all=false;render();}}
+ setInterval(retry,120000);window.addEventListener('online',retry);
+ function init(){const panel=document.createElement('section');panel.style.cssText='margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px';panel.innerHTML='<h3>☁️ BEE FIREBASE SYNC PRO</h3><button type="button" id="bee-sync-pro-all">Synchronizuj wszystkie dane</button><button type="button" id="bee-sync-pro-ack">Potwierdź sprawdzenie raportów</button><pre id="bee-sync-pro-report" style="white-space:pre-wrap"></pre>';document.getElementById('bee-sync-result').after(panel);document.getElementById('bee-sync-pro-all').onclick=runAll;document.getElementById('bee-sync-pro-ack').onclick=()=>{if(confirm('Czy sprawdzono raporty wszystkich modułów?')){render();}};render();}
+ document.addEventListener('DOMContentLoaded',init);window.addEventListener('online',render);window.addEventListener('offline',render);return {execute,runAll,busy:()=>active||all};
+})();
+
 window.beeV9=(()=>{
  const key='bee-v9-usage', owner='bee-v9-owner'; let last={};
  const day=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -7344,6 +7361,7 @@ async function resolve(c,mode){
  if(!confirm(message+"\n\nNajpierw zachowaj kopie zapasowe JSON obu urządzeń."))return;
  busy=true;
  try{
+  localStorage.setItem("bee-sync-conflict:"+Date.now()+":"+c.key,JSON.stringify({local:c.local,cloud:c.remote}));if(!await window.beeSafetyBackup())throw Error("Brak zweryfikowanej kopii konfliktu");
   await setup();const user=auth.currentUser;if(!user)throw Error("Brak zalogowanego użytkownika Google.");
   const ref=fs.doc(db,"users",user.uid,"syncKeys","k_"+await digest(c.key));
   const currentLocal=localStorage.getItem(c.key);
@@ -7366,7 +7384,8 @@ async function resolve(c,mode){
  }catch(e){say("Nie udało się rozwiązać konfliktu: "+(e?.message||e));busy=false;return;}
  busy=false;await sync(true);
 }
-async function sync(manual=false){
+async function sync(manual=false){return window.beeSyncPro.execute("notes",()=>syncCore(manual));}
+async function syncCore(manual=false){
  if(busy||!running)return;
  if(!navigator.onLine){say("Brak internetu — notatki pozostają lokalnie.");return;}
  busy=true;lastAttempt=Date.now();pending=false;
@@ -7428,7 +7447,8 @@ async function sync(manual=false){
    "\nNotatki — wysłano: "+uploaded+" | pobrano: "+downloaded+" | zgodne: "+unchanged+" | konflikty: "+conflicts.length+
    (conflicts.length?"\n⚠️ Poniżej wybierz właściwą wersję każdej konfliktowej notatki. Powtarzanie synchronizacji nie rozwiązuje konfliktów.":"")+
    (downloaded?(refreshed?"\nPobrane notatki zapisano i zaktualizowano kalendarz.":"\nNotatki zapisano lokalnie, ale aktualizacja widoku nie powiodła się."):""));
- }catch(e){retryAt=Date.now()+120000;pending=true;say("Synchronizacja wstrzymana: "+(e?.code||"")+" "+(e?.message||e)+"\nNotatki lokalne nie zostały usunięte.");}
+ return {ok:(conflicts.length)===0,conflicts:(conflicts.length)};
+}catch(e){retryAt=Date.now()+120000;pending=true;say("Synchronizacja wstrzymana: "+(e?.code||"")+" "+(e?.message||e)+"\nNotatki lokalne nie zostały usunięte.");}
  finally{if(changedKeys.length)refreshNotes(changedKeys);busy=false;}
 }
 // Nasłuch serwera + lokalne wykrywanie zmian, bez cyklicznego pobierania kolekcji.
@@ -7447,7 +7467,7 @@ async function start(){
  localStorage.setItem(FLAG,"1");running=true;retryAt=0;arm();autoTick();
  }catch(e){say("Błąd inicjalizacji Firebase: "+(e?.message||e));}
 }
-window.beeExitModules.notes={busy:()=>busy,run:()=>running?sync(true):Promise.resolve()};
+window.beeExitModules.notes={busy:()=>busy,run:()=>running?sync(true):Promise.resolve(),manual:()=>sync(true)};
 $("bee-live-enable").addEventListener("click",start);
 $("bee-live-disable").addEventListener("click",()=>{running=false;stopLive();if(timer!==null)clearInterval(timer);timer=null;localStorage.removeItem(FLAG);say("Synchronizacja wyłączona. Notatki pozostają na urządzeniu.");});
 $("bee-live-check").addEventListener("click",()=>running?sync(true):start());
@@ -7537,6 +7557,7 @@ async function resolve(c,mode){
  if(!confirm("Rozwiązać konflikt "+c.key+" wybierając: "+(mode==="local"?"TO URZĄDZENIE":"FIREBASE")+"?\n\nTa operacja zastąpi jedną wersję danych. Wykonaj wcześniej kopie JSON na OBU urządzeniach."))return;
  busy=true;
  try{
+  localStorage.setItem("bee-sync-conflict:"+Date.now()+":"+c.key,JSON.stringify({local:c.local,cloud:c.remote}));if(!await window.beeSafetyBackup())throw Error("Brak zweryfikowanej kopii konfliktu");
   await setup();const user=auth.currentUser;if(!user)throw Error("Zaloguj się przez Google.");
   if(localStorage.getItem(c.key)!==c.local)throw Error("Dane lokalne zmieniły się. Synchronizuj ponownie.");
   const ref=fs.doc(db,"users",user.uid,"hiveSyncKeys","k_"+await digest(c.key));
@@ -7557,7 +7578,8 @@ async function resolve(c,mode){
  }catch(e){status.textContent="Nie rozwiązano konfliktu: "+(e?.message||e);busy=false;return;}
  busy=false;await sync();
 }
-async function sync(automatic=false){
+async function sync(automatic=false){return window.beeSyncPro.execute("hives",()=>syncCore(automatic));}
+async function syncCore(automatic=false){
  if(busy)return;
  if(editing()){status.textContent="Zakończ edycję karty przed synchronizacją.";return;}
  if(!navigator.onLine){status.textContent="Offline — karty pozostają zapisane lokalnie.";return;}
@@ -7623,7 +7645,8 @@ async function sync(automatic=false){
   status.textContent="Karty uli — wysłano: "+sent+" | pobrano: "+received+" | zgodne: "+same+" | konflikty: "+conflicts.length+
    "\nKonto: "+(user.email||user.uid)+" | "+new Date().toLocaleTimeString("pl-PL")+
    (conflicts.length?"\n⚠️ Różne wersje wymagają ręcznego wyboru. Nie usuwaj danych z żadnego urządzenia.":"");
- }catch(e){status.textContent="Synchronizacja kart wstrzymana: "+(e?.message||e)+". Dane lokalne zachowane.";}
+ return {ok:(conflicts.length)===0,conflicts:(conflicts.length)};
+}catch(e){status.textContent="Synchronizacja kart wstrzymana: "+(e?.message||e)+". Dane lokalne zachowane.";}
  finally{busy=false;}
 }
 const toggle=$("bee-hive-cloud-auto");
@@ -7631,13 +7654,13 @@ function enabled(){return localStorage.getItem(AUTO)==="1";}
 function updateToggle(){toggle.textContent=enabled()?"Automatyczna synchronizacja: WŁ.":"Automatyczna synchronizacja: WYŁ.";}
 let lastAttempt=0;
 async function autoCheck(force=false){
- const now=fingerprint();if(now!==observed){observed=now;dirty=false;pending=true;}
  if(window.beeExitPaused||!enabled()||busy||editing()||!navigator.onLine||document.hidden)return;
+ const now=fingerprint();if(now!==observed){observed=now;dirty=false;pending=true;}
  if(!force&&!pending&&Date.now()-lastAttempt<120000)return;
  if(Date.now()-lastAttempt<120000)return;
  lastAttempt=Date.now();pending=false;await sync(true);observed=fingerprint();
 }
-window.beeExitModules.hives={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve()};
+window.beeExitModules.hives={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve(),manual:()=>sync()};
 $("bee-hive-cloud-run").addEventListener("click",()=>{dirty=false;sync();});
 toggle.addEventListener("click",()=>{if(enabled())localStorage.removeItem(AUTO);else if(confirm("Włączyć automatyczną synchronizację? Wykonaj kopie JSON obu urządzeń.")){localStorage.setItem(AUTO,"1");pending=true;autoCheck(true);}updateToggle();});
 observed=fingerprint();updateToggle();setInterval(()=>autoCheck(),3000);
@@ -7676,12 +7699,13 @@ window.beeVoiceRememberDeletion=async(key,blob)=>{
  localStorage.setItem(journal+uid+':'+key, digest);
 };
 function schedule(){if(document.hidden||!navigator.onLine)return;clearTimeout(timer);timer=setTimeout(()=>window.beeV9.auto("voice",()=>run(false,true)),1500);}
-function removeMatching(db,key,record){return new Promise((ok,no)=>{
+async function removeMatching(db,key,record){if(!await window.beeSafetyBackup())throw Error("Brak kopii przed usunięciem nagrania");return new Promise((ok,no)=>{
  const t=db.transaction('voiceNotes','readwrite'),st=t.objectStore('voiceNotes'),q=st.get(key);let removed=false;
  q.onsuccess=()=>{const v=q.result;if(v&&v.updatedAt===record.updatedAt&&v.blob.size===record.blob.size){st.delete(key);removed=true;}};
  t.oncomplete=()=>ok(removed);t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);
 });}
-async function run(resolve=false,automatic=false){
+async function run(resolve=false,automatic=false){return window.beeSyncPro.execute("voice",()=>runCore(resolve,automatic));}
+async function runCore(resolve=false,automatic=false){
  resolve=resolve===true;
  if(button.disabled){pending=true;return;}
  if(!navigator.onLine){status.textContent='Brak internetu. Nagrania pozostają na urządzeniu.';return;}
@@ -7744,9 +7768,10 @@ async function run(resolve=false,automatic=false){
  }
  try{await window.beeVoiceSyncLocal.refresh();}catch(e){console.warn(e);details.push("Odśwież aplikację, aby zobaczyć znaczniki nagrań.");}
  status.textContent=report()+'\n'+details.join('\n');
- }catch(e){status.textContent=report()+'\nPrzerwano: '+e.message;}finally{button.disabled=false;resolveButton.disabled=false;if(pending){pending=false;schedule();}}
+ return {ok:(conflicts + skipped)===0,conflicts:(conflicts + skipped)};
+}catch(e){status.textContent=report()+'\nPrzerwano: '+e.message;}finally{button.disabled=false;resolveButton.disabled=false;if(pending){pending=false;schedule();}}
 }
-window.beeExitModules.voice={busy:()=>button.disabled,run:()=>run()};
+window.beeExitModules.voice={busy:()=>button.disabled,run:()=>run(),manual:()=>run()};
 button.addEventListener('click',()=>run());
 resolveButton.addEventListener('click',()=>{if(sender)run(true);});
 window.addEventListener('bee-voice-changed',()=>{if(sender)schedule();});
@@ -7764,7 +7789,8 @@ const read=k=>{const a=JSON.parse(localStorage.getItem(k)||'[]');if(!Array.isArr
 const canon=x=>JSON.stringify(x,(_k,v)=>v && typeof v==='object' && !Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const eq=(a,b)=>canon(a)===canon(b);
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
-async function sync(resolve=false,automaticMode=false){if(busy||!navigator.onLine)return;busy=true;button.disabled=true;document.getElementById("fin-sync-resolve").disabled=true;try{
+async function sync(resolve=false,automaticMode=false){return window.beeSyncPro.execute("finance",()=>syncCore(resolve,automaticMode));}
+async function syncCore(resolve=false,automaticMode=false){if(busy||!navigator.onLine)return;busy=true;button.disabled=true;document.getElementById("fin-sync-resolve").disabled=true;try{
 if(!db){({auth,db}=await window.beeFirebase.prepare());fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);}await auth.authStateReady();const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się do Firebase.');
 const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');};
 const baseKey='bee-fin-sync-v6:'+uid,base=JSON.parse(localStorage.getItem(baseKey)||'{}');
@@ -7774,12 +7800,13 @@ for(const k of keys){const initial=localStorage.getItem(k),a=read(k),local=new M
 for(const id of ids){guard();const l=local.get(id)||null, r=remote.get(JSON.stringify([k,id])),v=r&&!r.deleted?r.value:null,old=b.get(id)||null;const known=b.has(id);if(eq(l,v)){if(l||r||known)nb.set(id,l);same++;continue;}
 const upload=(!r&&!known&&l)||(known&&eq(v,old)&&!eq(l,old));const download=(!known&&!l&&r)||(known&&eq(l,old)&&!eq(v,old));
 if(upload){const ref=fs.doc(col,await hash(JSON.stringify([k,id])));await fs.runTransaction(db,async tx=>{const s=await tx.get(ref);guard();if(localStorage.getItem(k)!==initial)throw Error('Dane lokalne zmieniły się — ponów.');if(s.exists()!==!!r||(r&&!eq(s.data(),r)))throw Error('Dane w chmurze zmieniły się — ponów.');tx.set(ref,{key:k,id,deleted:!l,value:l});});nb.set(id,l);sent++;}
-else if(download){if(v)next.set(id,v);else next.delete(id);nb.set(id,v);received++;}else {conflicts.push(k+' / '+id);if(resolve){const box=document.createElement('div');const pre=document.createElement('pre');pre.textContent=k+' / '+id+'\nLokalnie: '+JSON.stringify(l,null,2)+'\nChmura: '+JSON.stringify(v,null,2);box.append(pre);for(const choice of ['local','cloud']){const btn=document.createElement('button');btn.textContent=choice==='local'?'Zachowaj lokalny wpis':'Zachowaj wpis z chmury';btn.onclick=async()=>{if(busy)return;if(!confirm('Zatwierdzić wybraną wersję? Druga wersja zostanie zapisana w lokalnej kopii konfliktu.'))return;busy=true;button.disabled=true;try{guard();const current=read(k);if(!eq(current.find(x=>x.id===id)||null,l))throw Error('Wpis lokalny zmienił się. Ponów porównanie.');const raw=localStorage.getItem(k);const ref=fs.doc(col,await hash(JSON.stringify([k,id])));localStorage.setItem('bee-fin-conflict-backup:'+uid+':'+Date.now()+':'+id,JSON.stringify({key:k,id,local:l,cloud:v}));await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);guard();if(localStorage.getItem(k)!==raw||d.exists()!==!!r||(r&&!eq(d.data(),r)))throw Error('Dane zmieniły się. Ponów porównanie.');if(choice==='local')tx.set(ref,{key:k,id,deleted:!l,value:l});});guard();if(localStorage.getItem(k)!==raw)throw Error('Dane lokalne zmieniły się. Ponów synchronizację.');const chosen=choice==='local'?l:v;const updated=current.filter(x=>x.id!==id);if(chosen)updated.push(chosen);localStorage.setItem(k,JSON.stringify(updated));const latest=JSON.parse(localStorage.getItem(baseKey)||'{}');latest[k]=(latest[k]||[]).filter(x=>x.id!==id);latest[k].push({id,value:chosen});localStorage.setItem(baseKey,JSON.stringify(latest));if(typeof stage5Render==='function')stage5Render();panel.replaceChildren();status.textContent='Konflikt rozwiązany. Ponów synchronizację na obu urządzeniach.';}catch(e){status.textContent=e.message;}finally{busy=false;button.disabled=false;}};box.append(btn);}panel.append(box);}}
+else if(download){if(v)next.set(id,v);else next.delete(id);nb.set(id,v);received++;}else {conflicts.push(k+' / '+id);if(resolve){const box=document.createElement('div');const pre=document.createElement('pre');pre.textContent=k+' / '+id+'\nLokalnie: '+JSON.stringify(l,null,2)+'\nChmura: '+JSON.stringify(v,null,2);box.append(pre);for(const choice of ['local','cloud']){const btn=document.createElement('button');btn.textContent=choice==='local'?'Zachowaj lokalny wpis':'Zachowaj wpis z chmury';btn.onclick=async()=>{if(busy)return;if(!confirm('Zatwierdzić wybraną wersję? Druga wersja zostanie zapisana w lokalnej kopii konfliktu.'))return;busy=true;button.disabled=true;try{guard();const current=read(k);if(!eq(current.find(x=>x.id===id)||null,l))throw Error('Wpis lokalny zmienił się. Ponów porównanie.');const raw=localStorage.getItem(k);const ref=fs.doc(col,await hash(JSON.stringify([k,id])));localStorage.setItem('bee-fin-conflict-backup:'+uid+':'+Date.now()+':'+id,JSON.stringify({key:k,id,local:l,cloud:v}));if(!await window.beeSafetyBackup())throw Error("Brak kopii konfliktu");await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);guard();if(localStorage.getItem(k)!==raw||d.exists()!==!!r||(r&&!eq(d.data(),r)))throw Error('Dane zmieniły się. Ponów porównanie.');if(choice==='local')tx.set(ref,{key:k,id,deleted:!l,value:l});});guard();if(localStorage.getItem(k)!==raw)throw Error('Dane lokalne zmieniły się. Ponów synchronizację.');const chosen=choice==='local'?l:v;const updated=current.filter(x=>x.id!==id);if(chosen)updated.push(chosen);localStorage.setItem(k,JSON.stringify(updated));const latest=JSON.parse(localStorage.getItem(baseKey)||'{}');latest[k]=(latest[k]||[]).filter(x=>x.id!==id);latest[k].push({id,value:chosen});localStorage.setItem(baseKey,JSON.stringify(latest));if(typeof stage5Render==='function')stage5Render();panel.replaceChildren();status.textContent='Konflikt rozwiązany. Ponów synchronizację na obu urządzeniach.';}catch(e){status.textContent=e.message;}finally{busy=false;button.disabled=false;}};box.append(btn);}panel.append(box);}}
 }
 guard();if(localStorage.getItem(k)!==initial)throw Error('Dane lokalne zmieniły się — ponów.');const out=JSON.stringify([...next.values()]);if(out!==JSON.stringify(a)){localStorage.setItem(k,out);}base[k]=[...nb].map(([id,value])=>({id,value}));localStorage.setItem(baseKey,JSON.stringify(base));}
 if(received&&typeof stage5Render==='function')stage5Render();status.textContent=`Finanse — wysłano: ${sent} | pobrano: ${received} | zgodne: ${same} | konflikty: ${conflicts.length}`+(conflicts.length?'\nZachowano obie wersje: '+conflicts.join('\n'):'');
+return {ok:(conflicts.length)===0,conflicts:(conflicts.length)};
 }catch(e){status.textContent='Synchronizacja finansów wstrzymana: '+e.message;}finally{busy=false;button.disabled=false;document.getElementById("fin-sync-resolve").disabled=false;}}
-window.beeExitModules.finance={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve()};
+window.beeExitModules.finance={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve(),manual:()=>sync()};
 const enabled=()=>localStorage.getItem('bee-fin-auto-v6')==='1';const label=()=>toggle.textContent='Automatyczna synchronizacja finansów: '+(enabled()?'WŁ.':'WYŁ.');button.onclick=()=>sync();document.getElementById("fin-sync-resolve").onclick=()=>sync(true);toggle.onclick=()=>{if(enabled())localStorage.removeItem('bee-fin-auto-v6');else if(confirm('Włączyć synchronizację finansów? Wykonaj kopie danych obu urządzeń.')){localStorage.setItem('bee-fin-auto-v6','1');sync();}label();};label();setInterval(()=>{if(enabled())window.beeV9.auto("finance",()=>sync(false,true));},120000);window.addEventListener('online',()=>{if(enabled())window.beeV9.auto("finance",()=>sync(false,true));});if(enabled())window.beeV9.auto("finance",()=>sync(false,true));
 })();
 </script>
@@ -7789,26 +7816,30 @@ const enabled=()=>localStorage.getItem('bee-fin-auto-v6')==='1';const label=()=>
 const $=id=>document.getElementById(id),status=$('wh-status'),panel=$('wh-conflicts'),buttons=['wh-run','wh-resolve','wh-auto'].map($);let busy=false,auth,db,fs,timer=null,pending=false;
 const prefix='bee-stage6-', types=['inventory','movements'], valid=id=>/^(pasieka_\d+|default)$/.test(id), key=(id,t)=>prefix+t+':'+id;
 const canon=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v),eq=(a,b)=>canon(a)===canon(b);
-function validate(x){if(!x||types.some(t=>!Array.isArray(x[t])||x[t].some(r=>!r||typeof r.id!=='string'||!r.id||!Number.isFinite(Number(r.qty)))||new Set(x[t].map(r=>r.id)).size!==x[t].length))throw Error('Nieprawidłowe dane magazynu.');return x;}
+function validate(x){if(!x||types.some(t=>!Array.isArray(x[t])||x[t].some(r=>!r||typeof r.id!=='string'||!r.id||(r.qty===null||r.qty===undefined||typeof r.qty==='boolean'||String(r.qty).trim()===''||!Number.isFinite(Number(r.qty))||Number(r.qty)<0))||new Set(x[t].map(r=>r.id)).size!==x[t].length))throw Error('Nieprawidłowe dane magazynu.');return x;}
 const read=id=>validate(Object.fromEntries(types.map(t=>[t,JSON.parse(localStorage.getItem(key(id,t))||'[]')]))), empty=x=>types.every(t=>!x[t].length);
+function mergeWarehouse(base,local,cloud){if(!base||!local||!cloud)return null;[base,local,cloud].forEach(validate);const touched=(a,b)=>{const ids=new Set();for(const t of ['inventory','movements']){const am=new Map(a[t].map(v=>[v.id,v])),bm=new Map(b[t].map(v=>[v.id,v]));for(const id of new Set([...am.keys(),...bm.keys()])){const x=am.get(id),y=bm.get(id);if(!eq(x,y)){if(t==='inventory')ids.add(id);else{if(x?.itemId)ids.add(x.itemId);if(y?.itemId)ids.add(y.itemId);}}}}return ids;};if(!eq(local,cloud)){const a=touched(base,local),b=touched(base,cloud);if([...a].some(id=>b.has(id)))return null;}const out={};for(const t of ['inventory','movements']){const maps=[base,local,cloud].map(x=>new Map(x[t].map(v=>[v.id,v])));out[t]=[];for(const id of new Set(maps.flatMap(m=>[...m.keys()]))){const [b,l,r]=maps.map(m=>m.get(id));let v;if(eq(l,r))v=l;else if(eq(l,b))v=r;else if(eq(r,b))v=l;else return null;if(v!==undefined)out[t].push(v);}}return validate(out);}
 function save(id,x){validate(x);const old=types.map(t=>localStorage.getItem(key(id,t)));try{types.forEach(t=>localStorage.setItem(key(id,t),JSON.stringify(x[t])));}catch(e){types.forEach((t,i)=>{if(old[i]===null)localStorage.removeItem(key(id,t));else localStorage.setItem(key(id,t),old[i]);});throw e;}}
 function refresh(){for(const fn of [typeof s6Render==='function'?s6Render:null,typeof stage5Render==='function'?stage5Render:null,window.beeFeedingRender]){try{if(typeof fn==='function')fn();}catch(e){console.warn('Magazyn: błąd widoku',e);}}}
 const enabled=()=>localStorage.getItem('bee-wh-auto-v7')==='1',label=()=>buttons[2].textContent='Automatyczna synchronizacja magazynu: '+(enabled()?'WŁ.':'WYŁ.');
 function lock(v){busy=v;buttons.forEach(b=>b.disabled=v);}
-async function sync(resolve=false,automaticMode=false){if(busy)return;if(!navigator.onLine){status.textContent='Offline — dane pozostają lokalnie.';return;}lock(true);panel.replaceChildren();try{
+async function sync(resolve=false,automaticMode=false){return window.beeSyncPro.execute("warehouse",()=>syncCore(resolve,automaticMode));}
+async function syncCore(resolve=false,automaticMode=false){if(busy)return;if(!navigator.onLine){status.textContent='Offline — dane pozostają lokalnie.';return;}lock(true);panel.replaceChildren();try{
 if(!db){({auth,db}=await window.beeFirebase.prepare());fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);}await auth.authStateReady();const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się do Firebase.');const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');};
 window.beeV9.account(uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'warehouseSyncV7'),snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled,()=>schedule(0));guard();const remote=new Map(snap.docs.map(d=>[d.id,validate(d.data().value)]));const baseKey='bee-wh-base-v7:'+uid,base=JSON.parse(localStorage.getItem(baseKey)||'{}');const ids=new Set([...Object.keys(localStorage).filter(k=>/^bee-stage6-(inventory|movements):/.test(k)).map(k=>k.split(':')[1]),...remote.keys(),...Object.keys(base)]);let sent=0,received=0,same=0,conflicts=0;
 const remember=(id,x)=>{const b=JSON.parse(localStorage.getItem(baseKey)||'{}');b[id]=x;localStorage.setItem(baseKey,JSON.stringify(b));};
 for(const id of ids){if(!valid(id))throw Error('Nieobsługiwany identyfikator pasieki: '+id);guard();const l=read(id),r=remote.get(id),old=base[id],ref=fs.doc(col,id);const check=()=>{guard();if(!eq(read(id),l))throw Error('Magazyn lokalny zmienił się — ponów.');};
-async function apply(choice,backup=false){check();const chosen=choice==='local'?l:r;if(!chosen)throw Error('Brak wersji w chmurze.');if(backup)localStorage.setItem('bee-wh-conflict-backup:'+uid+':'+id+':'+Date.now(),JSON.stringify({local:l,cloud:r||null}));await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);check();if(d.exists()!==!!r||(r&&!eq(d.data().value,r)))throw Error('Magazyn w chmurze zmienił się — ponów.');if(choice==='local'){if(new TextEncoder().encode(JSON.stringify(l)).length>750000)throw Error('Magazyn przekracza bezpieczny próg 750 kB. Dane lokalne zachowane.');tx.set(ref,{value:l});}});check();if(choice==='cloud')save(id,chosen);remember(id,chosen);if(choice==='cloud')refresh();}
+async function apply(choice,backup=false){check();const chosen=choice==='local'?l:r;if(!chosen)throw Error('Brak wersji w chmurze.');if(backup)localStorage.setItem('bee-wh-conflict-backup:'+uid+':'+id+':'+Date.now(),JSON.stringify({local:l,cloud:r||null}));if(backup&&!await window.beeSafetyBackup())throw Error("Brak kopii konfliktu");await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);check();if(d.exists()!==!!r||(r&&!eq(d.data().value,r)))throw Error('Magazyn w chmurze zmienił się — ponów.');if(choice==='local'){if(new TextEncoder().encode(JSON.stringify(l)).length>750000)throw Error('Magazyn przekracza bezpieczny próg 750 kB. Dane lokalne zachowane.');tx.set(ref,{value:l});}});check();if(choice==='cloud')save(id,chosen);remember(id,chosen);if(choice==='cloud')refresh();}
 if(r&&eq(l,r)){remember(id,l);same++;continue;}
 if((!r&&!old&&!empty(l))||(r&&old&&eq(r,old))){await apply('local');sent++;continue;}
 if(r&&((!old&&empty(l))||(old&&eq(l,old)))){await apply('cloud');received++;continue;}
 if(!r&&!old&&empty(l))continue;
+const merged=mergeWarehouse(old,l,r);if(merged){check();if(new TextEncoder().encode(JSON.stringify(merged)).length>750000)throw Error('Magazyn przekracza bezpieczny próg');await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);check();if(!d.exists()||!eq(d.data().value,r))throw Error('Magazyn w chmurze zmienił się — ponów.');tx.set(ref,{value:merged});});check();save(id,merged);remember(id,merged);refresh();sent++;received++;continue;}
 conflicts++;const box=document.createElement('div'),pre=document.createElement('pre');pre.textContent=id+' — różne wersje magazynu.'+(resolve?'\nLokalnie: '+JSON.stringify(l,null,2)+'\nChmura: '+JSON.stringify(r||null,null,2):'');box.append(pre);if(resolve)for(const choice of ['local','cloud']){if(choice==='cloud'&&!r)continue;const b=document.createElement('button');b.textContent=choice==='local'?'Zachowaj magazyn lokalny':'Zachowaj magazyn z chmury';b.onclick=async()=>{if(busy||!confirm('Zastąpić cały magazyn tej pasieki wybraną wersją? Obie wersje zostaną zapisane w lokalnej kopii konfliktu.'))return;lock(true);try{await apply(choice,true);panel.replaceChildren();status.textContent='Konflikt rozwiązany. Ponów synchronizację na obu urządzeniach.';}catch(e){status.textContent=e.message;}finally{lock(false);if(pending){pending=false;schedule(3000);}}};box.append(b);}panel.append(box);
 }status.textContent=`Magazyn — wysłano: ${sent} | pobrano: ${received} | zgodne: ${same} | konflikty: ${conflicts} (pasieki)`;$('wh-last').textContent="Ostatnia udana synchronizacja: "+new Date().toLocaleString("pl-PL");
+return {ok:(conflicts)===0,conflicts:(conflicts)};
 }catch(e){status.textContent='Synchronizacja magazynu wstrzymana: '+e.message;}finally{lock(false);if(pending){pending=false;schedule(3000);}}}
-window.beeExitModules.warehouse={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve()};
+window.beeExitModules.warehouse={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve(),manual:()=>sync()};
 function allowed(){return enabled()&&!document.hidden&&!window.beeExitPaused&&navigator.onLine;}
 function automatic(){if(!allowed())return;if(busy){pending=true;return;}sync(false,true);}
 function schedule(delay=3000){if(!allowed())return;clearTimeout(timer);timer=setTimeout(()=>{timer=null;automatic();},delay);}
@@ -7824,7 +7855,8 @@ const read=k=>{const a=JSON.parse(localStorage.getItem(k)||'[]');if(!Array.isArr
 const canon=x=>JSON.stringify(x,(_k,v)=>v && typeof v==='object' && !Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const eq=(a,b)=>canon(a)===canon(b);
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
-async function sync(resolve=false,automaticMode=false){if(busy)return;if(!navigator.onLine){status.textContent="Offline — zadania pozostają lokalnie.";return;}busy=true;button.disabled=true;document.getElementById("task-sync-resolve").disabled=true;try{
+async function sync(resolve=false,automaticMode=false){return window.beeSyncPro.execute("tasks",()=>syncCore(resolve,automaticMode));}
+async function syncCore(resolve=false,automaticMode=false){if(busy)return;if(!navigator.onLine){status.textContent="Offline — zadania pozostają lokalnie.";return;}busy=true;button.disabled=true;document.getElementById("task-sync-resolve").disabled=true;try{
 if(!db){({auth,db}=await window.beeFirebase.prepare());fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);}await auth.authStateReady();const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się do Firebase.');
 const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');};
 const baseKey='bee-task-sync-v8:'+uid,base=JSON.parse(localStorage.getItem(baseKey)||'{}');
@@ -7834,12 +7866,13 @@ for(const k of keys){const initial=localStorage.getItem(k),a=read(k),local=new M
 for(const id of ids){guard();const l=local.get(id)||null, r=remote.get(JSON.stringify([k,id])),v=r&&!r.deleted?r.value:null,old=b.get(id)||null;const known=b.has(id);if(eq(l,v)){if(l||r||known)nb.set(id,l);same++;continue;}
 const upload=(!r&&!known&&l)||(known&&eq(v,old)&&!eq(l,old));const download=(!known&&!l&&r)||(known&&eq(l,old)&&!eq(v,old));
 if(upload){const ref=fs.doc(col,await hash(JSON.stringify([k,id])));await fs.runTransaction(db,async tx=>{const s=await tx.get(ref);guard();if(localStorage.getItem(k)!==initial)throw Error('Dane lokalne zmieniły się — ponów.');if(s.exists()!==!!r||(r&&!eq(s.data(),r)))throw Error('Dane w chmurze zmieniły się — ponów.');tx.set(ref,{key:k,id,deleted:!l,value:l});});nb.set(id,l);sent++;}
-else if(download){if(v)next.set(id,v);else next.delete(id);nb.set(id,v);received++;}else {conflicts.push(k+' / '+id);if(resolve){const box=document.createElement('div');const pre=document.createElement('pre');pre.textContent=k+' / '+id+'\nLokalnie: '+JSON.stringify(l,null,2)+'\nChmura: '+JSON.stringify(v,null,2);box.append(pre);for(const choice of ['local','cloud']){const btn=document.createElement('button');btn.textContent=choice==='local'?'Zachowaj lokalny wpis':'Zachowaj wpis z chmury';btn.onclick=async()=>{if(busy)return;if(!confirm('Zatwierdzić wybraną wersję? Druga wersja zostanie zapisana w lokalnej kopii konfliktu.'))return;busy=true;button.disabled=true;try{guard();const current=read(k);if(!eq(current.find(x=>x.id===id)||null,l))throw Error('Wpis lokalny zmienił się. Ponów porównanie.');const raw=localStorage.getItem(k);const ref=fs.doc(col,await hash(JSON.stringify([k,id])));localStorage.setItem('bee-task-conflict-backup:'+uid+':'+Date.now()+':'+id,JSON.stringify({key:k,id,local:l,cloud:v}));await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);guard();if(localStorage.getItem(k)!==raw||d.exists()!==!!r||(r&&!eq(d.data(),r)))throw Error('Dane zmieniły się. Ponów porównanie.');if(choice==='local')tx.set(ref,{key:k,id,deleted:!l,value:l});});guard();if(localStorage.getItem(k)!==raw)throw Error('Dane lokalne zmieniły się. Ponów synchronizację.');const chosen=choice==='local'?l:v;const updated=current.filter(x=>x.id!==id);if(chosen)updated.push(chosen);localStorage.setItem(k,JSON.stringify(updated));const latest=JSON.parse(localStorage.getItem(baseKey)||'{}');latest[k]=(latest[k]||[]).filter(x=>x.id!==id);latest[k].push({id,value:chosen});localStorage.setItem(baseKey,JSON.stringify(latest));if(typeof window.beeRenderTasks==='function')window.beeRenderTasks();panel.replaceChildren();status.textContent='Konflikt rozwiązany. Ponów synchronizację na obu urządzeniach.';}catch(e){status.textContent=e.message;}finally{busy=false;button.disabled=false;}};box.append(btn);}panel.append(box);}}
+else if(download){if(v)next.set(id,v);else next.delete(id);nb.set(id,v);received++;}else {conflicts.push(k+' / '+id);if(resolve){const box=document.createElement('div');const pre=document.createElement('pre');pre.textContent=k+' / '+id+'\nLokalnie: '+JSON.stringify(l,null,2)+'\nChmura: '+JSON.stringify(v,null,2);box.append(pre);for(const choice of ['local','cloud']){const btn=document.createElement('button');btn.textContent=choice==='local'?'Zachowaj lokalny wpis':'Zachowaj wpis z chmury';btn.onclick=async()=>{if(busy)return;if(!confirm('Zatwierdzić wybraną wersję? Druga wersja zostanie zapisana w lokalnej kopii konfliktu.'))return;busy=true;button.disabled=true;try{guard();const current=read(k);if(!eq(current.find(x=>x.id===id)||null,l))throw Error('Wpis lokalny zmienił się. Ponów porównanie.');const raw=localStorage.getItem(k);const ref=fs.doc(col,await hash(JSON.stringify([k,id])));localStorage.setItem('bee-task-conflict-backup:'+uid+':'+Date.now()+':'+id,JSON.stringify({key:k,id,local:l,cloud:v}));if(!await window.beeSafetyBackup())throw Error("Brak kopii konfliktu");await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);guard();if(localStorage.getItem(k)!==raw||d.exists()!==!!r||(r&&!eq(d.data(),r)))throw Error('Dane zmieniły się. Ponów porównanie.');if(choice==='local')tx.set(ref,{key:k,id,deleted:!l,value:l});});guard();if(localStorage.getItem(k)!==raw)throw Error('Dane lokalne zmieniły się. Ponów synchronizację.');const chosen=choice==='local'?l:v;const updated=current.filter(x=>x.id!==id);if(chosen)updated.push(chosen);localStorage.setItem(k,JSON.stringify(updated));const latest=JSON.parse(localStorage.getItem(baseKey)||'{}');latest[k]=(latest[k]||[]).filter(x=>x.id!==id);latest[k].push({id,value:chosen});localStorage.setItem(baseKey,JSON.stringify(latest));if(typeof window.beeRenderTasks==='function')window.beeRenderTasks();panel.replaceChildren();status.textContent='Konflikt rozwiązany. Ponów synchronizację na obu urządzeniach.';}catch(e){status.textContent=e.message;}finally{busy=false;button.disabled=false;}};box.append(btn);}panel.append(box);}}
 }
 guard();if(localStorage.getItem(k)!==initial)throw Error('Dane lokalne zmieniły się — ponów.');const out=JSON.stringify([...next.values()]);if(out!==JSON.stringify(a)){localStorage.setItem(k,out);}base[k]=[...nb].map(([id,value])=>({id,value}));localStorage.setItem(baseKey,JSON.stringify(base));}
 if(received&&typeof window.beeRenderTasks==='function')window.beeRenderTasks();status.textContent=`Lista prac — wysłano: ${sent} | pobrano: ${received} | zgodne: ${same} | konflikty: ${conflicts.length}`+(conflicts.length?'\nZachowano obie wersje: '+conflicts.join('\n'):'');
+return {ok:(conflicts.length)===0,conflicts:(conflicts.length)};
 }catch(e){status.textContent='Synchronizacja listy prac wstrzymana: '+e.message;}finally{busy=false;button.disabled=false;document.getElementById("task-sync-resolve").disabled=false;}}
-window.beeExitModules.tasks={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve()};
+window.beeExitModules.tasks={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve(),manual:()=>sync()};
 const enabled=()=>localStorage.getItem('bee-task-auto-v8')==='1';const label=()=>toggle.textContent='Automatyczna synchronizacja listy prac: '+(enabled()?'WŁ.':'WYŁ.');button.onclick=()=>sync();document.getElementById("task-sync-resolve").onclick=()=>sync(true);toggle.onclick=()=>{if(enabled())localStorage.removeItem('bee-task-auto-v8');else if(confirm('Włączyć synchronizację listy prac? Wykonaj kopie danych obu urządzeń.')){localStorage.setItem('bee-task-auto-v8','1');sync();}label();};label();setInterval(()=>{if(enabled())window.beeV9.auto("tasks",()=>sync(false,true));},120000);window.addEventListener('online',()=>{if(enabled())window.beeV9.auto("tasks",()=>sync(false,true));});document.addEventListener('visibilitychange',()=>{if(enabled())window.beeV9.auto("tasks",()=>sync(false,true));});if(enabled())window.beeV9.auto("tasks",()=>sync(false,true));
 })();
 </script>
@@ -7888,14 +7921,14 @@ body #bee-mobile-bar #bee-bar-toggle {
 }
 </style>
 <style>body #bee-mobile-bar #bee-exit-app{background:#c62828!important;color:white!important}#bee-exit-screen{position:fixed;inset:0;z-index:2147483647;background:#fffdf5;color:#302600;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center}#bee-exit-screen[hidden]{display:none!important}#bee-exit-screen button{padding:12px;margin:8px;border:0;border-radius:8px;background:#fbc02d;color:#302600;font-weight:bold}</style>
-<div id="bee-exit-screen" hidden role="dialog" aria-modal="true" aria-labelledby="bee-exit-title"><div><h2 id="bee-exit-title">🐝 BEE ASSISTANT PRO</h2><p id="bee-exit-status" role="status"></p><button type="button" id="bee-exit-resume">Wróć do aplikacji</button><button type="button" id="bee-exit-close" hidden>Zamknij okno</button></div></div>
+<div id="bee-exit-screen" hidden role="dialog" aria-modal="true" aria-labelledby="bee-exit-title"><div><h2 id="bee-exit-title">🐝 BEE ASSISTANT PRO</h2><p id="bee-exit-status" role="status"></p><button type="button" id="bee-exit-resume">Wróć do aplikacji</button></div></div>
 <script>
-(()=>{const $=id=>document.getElementById(id), screen=$('bee-exit-screen'), status=$('bee-exit-status'), close=$('bee-exit-close'), resume=$('bee-exit-resume');let exiting=false;
+(()=>{const $=id=>document.getElementById(id), screen=$('bee-exit-screen'), status=$('bee-exit-status'), resume=$('bee-exit-resume');let exiting=false;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 $('bee-exit-app').addEventListener('click',async()=>{if(exiting)return;if((typeof activeVoiceRecorder!=='undefined'&&activeVoiceRecorder&&activeVoiceRecorder.state!=='inactive')||window.beeExitVoiceSaving){alert('Najpierw zakończ nagrywanie i poczekaj na zapis.');return;}if(!confirm('Czy na pewno chcesz wyjść? Zapisz wcześniej wszystkie edytowane formularze.'))return;
-exiting=true;window.beeExitPaused=true;screen.hidden=false;resume.disabled=true;close.hidden=true;status.textContent='Zatrzymywanie skanera i oczekiwanie na synchronizację…';
-try{if(typeof s6StopScan==='function')await s6StopScan();const modules=Object.values(window.beeExitModules||{});const wait=async()=>{const end=Date.now()+30000;while(modules.some(m=>m.busy())){if(Date.now()>end)throw Error('Synchronizacja nadal trwa. Wróć do aplikacji i spróbuj później.');await sleep(200);}};await wait();if(navigator.onLine){status.textContent='Próba końcowej synchronizacji…';await Promise.race([(async()=>{for(const m of modules){if(!window.beeExitPaused)return;await m.run();}await wait();})(),sleep(45000).then(()=>{throw Error('Nie potwierdzono zakończenia synchronizacji. Wróć i sprawdź jej status.');})]);}status.textContent=navigator.onLine?'Synchronizacja zakończyła próbę. Możesz zamknąć aplikację; niepotwierdzone zmiany pozostają lokalnie.':'Tryb offline. Zapisane dane pozostają lokalnie. Możesz zamknąć aplikację.';close.hidden=false;close.focus();}catch(e){status.textContent=e.message; }finally{resume.disabled=false;}});
-resume.onclick=()=>{window.beeExitPaused=false;exiting=false;screen.hidden=true; $('bee-bar-toggle').focus();};close.onclick=()=>{window.close();status.textContent='Jeżeli okno nie zamknęło się automatycznie, zamknij je przyciskiem systemowym lub zamknij kartę przeglądarki.';};})();
+exiting=true;window.beeExitPaused=true;screen.hidden=false;resume.disabled=true;status.textContent='Zatrzymywanie skanera i oczekiwanie na synchronizację…';
+try{if(typeof s6StopScan==='function')await s6StopScan();const modules=Object.values(window.beeExitModules||{});const wait=async()=>{const end=Date.now()+30000;while(window.beeSyncPro?.busy()||modules.some(m=>m.busy())){if(Date.now()>end)throw Error('Synchronizacja nadal trwa. Wróć do aplikacji i spróbuj później.');await sleep(200);}};await wait();status.textContent='Weryfikacja kopii bezpieczeństwa…';if(!await window.beeSafetyBackup())throw Error('Nie wykonano kopii. Wróć do aplikacji i sprawdź panel kopii.');if(navigator.onLine){status.textContent='Próba końcowej synchronizacji…';await Promise.race([(async()=>{for(const m of modules){if(!window.beeExitPaused)return;await m.run();}await wait();})(),sleep(45000).then(()=>{throw Error('Nie potwierdzono zakończenia synchronizacji. Wróć i sprawdź jej status.');})]);}if(!await window.beeSafetyBackup())throw Error('Nie wykonano kopii po synchronizacji.');status.textContent=navigator.onLine?'Praca zakończona. Wykonano próbę synchronizacji; niepotwierdzone zmiany pozostają lokalnie.':'Praca zakończona w trybie offline. Zapisane dane pozostają lokalnie.';try{window.close();}catch(_){}}catch(e){status.textContent=e.message; }finally{resume.disabled=false;resume.focus();}});
+resume.onclick=()=>{window.beeExitPaused=false;exiting=false;screen.hidden=true; $('bee-bar-toggle').focus();};;})();
 </script>
 <style id="bee-v96-offline-menu">
 body #bee-mobile-bar.bee-bar-expanded {display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;overflow-y:auto!important;overflow-x:hidden!important;pointer-events:auto!important;max-height:75vh!important;max-height:75dvh!important;}
@@ -7919,19 +7952,33 @@ body.bee-android-menu #bee-mobile-bar #bee-bar-toggle {
 }
 body.bee-android-menu #bee-mobile-bar > button {order:0!important;}
 </style>
+
+<script id="bee-data-safety-core">
+(()=>{
+const stable=x=>Array.isArray(x)?x.map(stable):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])])):x;
+async function hash(data){if(!crypto.subtle)throw Error('SHA-256 wymaga bezpiecznego kontekstu HTTPS lub localhost');const bytes=new TextEncoder().encode(JSON.stringify(stable(data)));return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');}
+async function pack(storage,records){const voice=[];for(const v of records){const bytes=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));voice.push({key:v.key,dateKey:v.dateKey||'',mimeType:v.mimeType||v.blob.type||'audio/webm',updatedAt:v.updatedAt||'',base64:btoa(binary)});}voice.sort((a,b)=>a.key.localeCompare(b.key));return {storage,voice};}
+async function verify(data){if(!data||typeof data.storage!=='object'||!data.storage||Array.isArray(data.storage)||!Array.isArray(data.voice)||Object.values(data.storage).some(v=>typeof v!=='string'))throw Error('Nieprawidłowa struktura kopii');const keys=new Set();for(const v of data.voice){if(!v||typeof v.key!=='string'||!v.key||keys.has(v.key)||typeof v.base64!=='string'||!atob(v.base64).length)throw Error('Nieprawidłowe lub powielone nagranie');keys.add(v.key);}if(data.sha256!==undefined&&data.sha256!==await hash({storage:data.storage,voice:data.voice}))throw Error('Niezgodna suma SHA-256 kopii');}
+let importing=false;async function importMissing(db,storage,voice){if(importing)throw Error("Import już trwa");importing=true;const added=[];let count=0;try{for(const [k,v] of Object.entries(storage)){if(localStorage.getItem(k)!==null)continue;localStorage.setItem(k,v);added.push([k,v]);}await new Promise((ok,no)=>{const t=db.transaction('voiceNotes','readwrite'),st=t.objectStore('voiceNotes');t.oncomplete=ok;t.onabort=()=>no(t.error||Error('Import przerwany'));t.onerror=()=>no(t.error);try{for(const v of voice){const r=st.get(v.key);r.onsuccess=()=>{try{if(!r.result){st.add(v);count++;}}catch(e){t.abort();}};}}catch(e){t.abort();}});return {keys:added.length,voice:count};}catch(e){for(const [k,v] of added)if(localStorage.getItem(k)===v)localStorage.removeItem(k);throw e;}finally{importing=false;}}
+window.beeDataSafety={hash,pack,verify,importMissing};
+})();
+</script>
 <script id="bee-auto-backup">
 (()=>{
 const init=()=>{
 const panel=document.getElementById('bee-backup-panel');if(!panel)return;
-const box=document.createElement('div');box.style.cssText='margin-top:14px;padding:12px;border:1px solid #d9bd63;border-radius:9px';box.innerHTML='<strong>💾 Automatyczne kopie lokalne (dane i nagrania)</strong><p style="font-size:13px">Do 3 ostatnich kopii na urządzeniu, co 24 godziny podczas działania aplikacji. Kopie nie trafiają do Firebase. Pobieraj je również poza przeglądarkę.</p><button type="button" style="padding:11px;background:#fbc02d;border:0;border-radius:8px;font-weight:bold">Utwórz kopię teraz</button> <select aria-label="Wybierz kopię"></select> <button type="button" style="padding:11px;background:#fbc02d;border:0;border-radius:8px;font-weight:bold">Pobierz wybraną kopię</button><div role="status" aria-live="polite" style="font-size:13px;margin-top:8px"></div>';panel.append(box);
+const box=document.createElement('div');box.style.cssText='margin-top:14px;padding:12px;border:1px solid #d9bd63;border-radius:9px';box.innerHTML='<strong>💾 Automatyczne kopie lokalne (dane i nagrania)</strong><p style="font-size:13px">Do 10 ostatnich kopii na urządzeniu, co 30 minut podczas działania aplikacji. Kopie nie trafiają do Firebase. Pobieraj je również poza przeglądarkę.</p><button type="button" style="padding:11px;background:#fbc02d;border:0;border-radius:8px;font-weight:bold">Utwórz kopię teraz</button> <select aria-label="Wybierz kopię"></select> <button type="button" style="padding:11px;background:#fbc02d;border:0;border-radius:8px;font-weight:bold">Pobierz wybraną kopię</button><div role="status" aria-live="polite" style="font-size:13px;margin-top:8px"></div>';panel.append(box);
 const [make,download]=box.querySelectorAll('button'), select=box.querySelector('select'), status=box.querySelector('[role=status]');let busy=false;
 const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('bee-local-safety-backups',1);r.onupgradeneeded=()=>r.result.createObjectStore('snapshots',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);r.onblocked=()=>no(Error('Baza kopii zablokowana'));});
 const read=(db,store)=>new Promise((ok,no)=>{const t=db.transaction(store,'readonly'),r=t.objectStore(store).getAll();t.oncomplete=()=>ok(r.result);t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});
-const list=async db=>(await read(db,'snapshots')).sort((a,b)=>b.id-a.id);
-function render(items){const old=select.value;select.replaceChildren();for(const item of items){const o=document.createElement('option');o.value=item.id;o.textContent=new Date(item.id).toLocaleString('pl-PL')+' — '+item.voice.length+' nagrań';select.append(o);}if(items.some(x=>String(x.id)===old))select.value=old;download.disabled=!items.length;}
-async function run(force=false){if(busy)return;busy=true;make.disabled=true;let db;try{db=await open();const previous=await list(db);render(previous);if(!force&&previous.length&&Date.now()-previous[0].id<86400000){status.textContent='Ostatnia kopia: '+new Date(previous[0].id).toLocaleString('pl-PL');return;}if(window.beeExitPaused||window.beeExitVoiceSaving||(typeof activeVoiceRecorder!=='undefined'&&activeVoiceRecorder&&activeVoiceRecorder.state!=='inactive')){status.textContent='Kopia odłożona do zakończenia nagrywania lub wyjścia.';return;}const storage=Object.create(null);for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k!==null)storage[k]=localStorage.getItem(k);}if(typeof window.beeVoiceSyncLocal?.open!=='function')throw Error('Moduł nagrań nie jest jeszcze gotowy — spróbuj ponownie');const voice=await read(await window.beeVoiceSyncLocal.open(),'voiceNotes');if(voice.some(v=>!(v.blob instanceof Blob)||!v.blob.size))throw Error('Nieprawidłowe nagranie — zachowano poprzednie kopie');const id=Date.now();await new Promise((ok,no)=>{const t=db.transaction('snapshots','readwrite'),st=t.objectStore('snapshots');st.add({id,storage,voice});const r=st.getAllKeys();r.onsuccess=()=>{for(const k of r.result.sort((a,b)=>b-a).slice(3))st.delete(k);};t.oncomplete=ok;t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});render(await list(db));status.textContent='Zapisano kopię: '+Object.keys(storage).length+' wpisów, '+voice.length+' nagrań. '+new Date(id).toLocaleString('pl-PL');}catch(e){status.textContent='Błąd kopii: '+e.message+' — pobierz ręczną kopię.';}finally{db?.close();busy=false;make.disabled=false;}}
-make.onclick=()=>run(true);download.onclick=async()=>{let db;download.disabled=true;try{db=await open();const item=(await list(db)).find(x=>String(x.id)===select.value);if(!item)throw Error('Nie znaleziono kopii');const voice=[];for(const v of item.voice){const bytes=new Uint8Array(await v.blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));voice.push({key:v.key,dateKey:v.dateKey||'',mimeType:v.mimeType||v.blob.type||'audio/webm',updatedAt:v.updatedAt||'',base64:btoa(binary)});}const data={format:'bee-assistant-pro-backup',version:1,createdAt:new Date(item.id).toISOString(),storage:item.storage,voice};const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='BEE_AUTO_'+new Date(item.id).toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),120000);status.textContent='Przygotowano plik. Sprawdź folder pobranych plików.';}catch(e){status.textContent='Błąd eksportu: '+e.message;}finally{db?.close();download.disabled=false;}};
-setTimeout(()=>run(),15000);setInterval(()=>{if(!document.hidden)run();},300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)run();});
+const list=db=>new Promise((ok,no)=>{const t=db.transaction('snapshots','readonly'),r=t.objectStore('snapshots').openCursor(null,'prev'),items=[];r.onsuccess=()=>{const c=r.result;if(c){const v=c.value;items.push({id:v.id,sha256:v.sha256,voiceCount:v.voice.length});c.continue();}};t.oncomplete=()=>ok(items);t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});
+const getSnapshot=(db,id)=>new Promise((ok,no)=>{const t=db.transaction('snapshots','readonly'),r=t.objectStore('snapshots').get(id);t.oncomplete=()=>ok(r.result);t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});
+function render(items){const old=select.value;select.replaceChildren();for(const item of items){const o=document.createElement('option');o.value=item.id;o.textContent=new Date(item.id).toLocaleString('pl-PL')+' — '+item.voiceCount+' nagrań';select.append(o);}if(items.some(x=>String(x.id)===old))select.value=old;download.disabled=!items.length;}
+async function run(force=false){if(busy)return false;busy=true;make.disabled=true;let db;try{db=await open();const previous=await list(db);render(previous);if(!force&&previous.length&&Date.now()-previous[0].id<1800000)return true;if((window.beeExitPaused&&!force)||window.beeExitVoiceSaving||(typeof activeVoiceRecorder!=='undefined'&&activeVoiceRecorder&&activeVoiceRecorder.state!=='inactive'))throw Error('Zakończ nagrywanie przed kopią');const storage=Object.create(null);for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k!==null)storage[k]=localStorage.getItem(k);}const voiceDb=await window.beeVoiceSyncLocal.open();let voice;try{voice=await read(voiceDb,'voiceNotes');}finally{voiceDb.close();}if(voice.some(v=>!(v.blob instanceof Blob)||!v.blob.size))throw Error('Nieprawidłowe nagranie');const payload=await beeDataSafety.pack(storage,voice),sha256=await beeDataSafety.hash(payload);const latest=previous[0]?.sha256===sha256?await getSnapshot(db,previous[0].id):null;if(latest&&await beeDataSafety.hash(await beeDataSafety.pack(latest.storage,latest.voice))===sha256){status.textContent='Dane bez zmian — istniejąca kopia zweryfikowana.';return true;}const estimate=await navigator.storage?.estimate?.();if(estimate?.quota&&estimate.quota-estimate.usage<JSON.stringify(payload).length*2)throw Error('Za mało wolnego miejsca na bezpieczną kopię');const id=Math.max(Date.now(),(previous[0]?.id||0)+1);await new Promise((ok,no)=>{const t=db.transaction('snapshots','readwrite');t.objectStore('snapshots').add({id,storage,voice,sha256});t.oncomplete=ok;t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});const saved=await getSnapshot(db,id);if(!saved||await beeDataSafety.hash(await beeDataSafety.pack(saved.storage,saved.voice))!==sha256){await new Promise((ok,no)=>{const t=db.transaction('snapshots','readwrite');t.objectStore('snapshots').delete(id);t.oncomplete=ok;t.onabort=()=>no(t.error);});throw Error('Weryfikacja zapisanej kopii nieudana');}const all=await list(db);await new Promise((ok,no)=>{const t=db.transaction('snapshots','readwrite');for(const x of all.slice(10))t.objectStore('snapshots').delete(x.id);t.oncomplete=ok;t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});render(await list(db));status.textContent='Kopia zweryfikowana SHA-256: '+new Date(id).toLocaleString('pl-PL');return true;}catch(e){status.textContent='Błąd kopii: '+e.message;return false;}finally{db?.close();busy=false;make.disabled=false;}}
+window.beeSafetyBackup=()=>run(true);
+
+make.onclick=()=>run(true);download.onclick=async()=>{let db;download.disabled=true;try{db=await open();const item=await getSnapshot(db,Number(select.value));if(!item)throw Error('Nie znaleziono kopii');const payload=await beeDataSafety.pack(item.storage,item.voice);const sha256=await beeDataSafety.hash(payload);if(item.sha256&&item.sha256!==sha256)throw Error('Uszkodzona kopia');const data={format:'bee-assistant-pro-backup',version:1,createdAt:new Date(item.id).toISOString(),...payload,sha256};const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='BEE_AUTO_'+new Date(item.id).toISOString().replace(/[:.]/g,'-')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),120000);status.textContent='Przygotowano plik. Sprawdź folder pobranych plików.';}catch(e){status.textContent='Błąd eksportu: '+e.message;}finally{db?.close();download.disabled=false;}};
+setTimeout(()=>run(true),15000);setInterval(()=>{if(!document.hidden)run(true);},1800000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)run();});
 };if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();})();
 </script>
 <script id="bee-menu-complete">
