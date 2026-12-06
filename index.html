@@ -5898,7 +5898,24 @@ function s6Render(){
 function s6Download(name,content,type){const blob=new Blob(["\ufeff"+content],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 let s6WakeLock=null,s6Stream=null,s6ScanTimer=null,s6ScanGeneration=0;
 async function s6StopScan(){s6ScanGeneration++;if(s6ScanTimer)clearTimeout(s6ScanTimer);s6ScanTimer=null;if(s6Stream){s6Stream.getTracks().forEach(t=>t.stop());s6Stream=null;}const v=document.getElementById("s6-camera");if(v)v.srcObject=null;document.getElementById("s6-scan-area").hidden=true;}
-async function s6StartScan(){const generation=++s6ScanGeneration;const area=document.getElementById("s6-scan-area"),result=document.getElementById("s6-scan-result");area.hidden=false;if(!("BarcodeDetector" in window)){result.textContent="Ta przeglądarka nie obsługuje wbudowanego skanowania QR. Użyj aparatu telefonu lub wyszukaj ul ręcznie.";return;}try{const detector=new BarcodeDetector({formats:["qr_code"]});const acquiredStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});if(generation!==s6ScanGeneration){acquiredStream.getTracks().forEach(t=>t.stop());return;}s6Stream=acquiredStream;const video=document.getElementById("s6-camera");video.srcObject=s6Stream;await video.play();result.textContent="Skieruj aparat na kod QR ula…";const scan=async()=>{if(!s6Stream||generation!==s6ScanGeneration)return;try{const codes=await detector.detect(video);if(codes.length){const raw=codes[0].rawValue||"";result.textContent="Odczytano kod: "+raw; if(raw.startsWith("BEE-HIVE:")){const n=raw.slice(9);result.textContent="Kod ula nr "+n+" odczytany. Otwórz odpowiadającą mu kartę w sekcji rodzin.";}if(navigator.vibrate)navigator.vibrate(100);await s6StopScan();return;}}catch(e){}s6ScanTimer=setTimeout(scan,450);};scan();}catch(e){if(generation!==s6ScanGeneration)return;result.textContent="Nie udało się uruchomić aparatu: "+(e.message||e)+". Sprawdź zgodę na aparat i połączenie HTTPS.";}}
+function s6OpenScannedHive(raw){
+ const match=/^BEE-HIVE:([1-9][0-9]{0,2})$/.exec(String(raw).trim());
+ const n=match?Number(match[1]):0;
+ if(n<1||n>100)throw Error("Nieprawidłowy kod QR ula.");
+ const candidates=APIARIES.filter(a=>{
+  if(!beeHiveBelongsHere(n,a.id))return false;
+  const deleted=JSON.parse(localStorage.getItem("bee-hive-deleted:"+a.id)||"[]");
+  if(!Array.isArray(deleted)||deleted.map(Number).includes(n))return false;
+  const count=Number(localStorage.getItem("bee-hive-count:"+a.id)|| (currentApiary?.id===a.id?document.getElementById("hive-card-count")?.value:1));
+  return n<=count;
+ });
+ if(candidates.length!==1)throw Error(candidates.length?"Numer ula występuje w kilku pasiekach. Wybierz kartę ręcznie.":"Nie znaleziono aktywnej karty ula nr "+n+".");
+ if(currentApiary?.id!==candidates[0].id)switchApiary(candidates[0].id);
+ const editor=document.getElementById("hive-editor");
+ for(let el=editor;el;el=el.parentElement)if(el.tagName==="DETAILS")el.open=true;
+ openHiveFromMap(n);
+}
+async function s6StartScan(){const generation=++s6ScanGeneration;const area=document.getElementById("s6-scan-area"),result=document.getElementById("s6-scan-result");area.hidden=false;if(!("BarcodeDetector" in window)){result.textContent="Ta przeglądarka nie obsługuje wbudowanego skanowania QR. Użyj aparatu telefonu lub wyszukaj ul ręcznie.";return;}try{const detector=new BarcodeDetector({formats:["qr_code"]});const acquiredStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});if(generation!==s6ScanGeneration){acquiredStream.getTracks().forEach(t=>t.stop());return;}s6Stream=acquiredStream;const video=document.getElementById("s6-camera");video.srcObject=s6Stream;await video.play();result.textContent="Skieruj aparat na kod QR ula…";const scan=async()=>{if(!s6Stream||generation!==s6ScanGeneration)return;try{const codes=await detector.detect(video);if(codes.length){const raw=codes[0].rawValue||"";result.textContent="Odczytano kod: "+raw; if(generation!==s6ScanGeneration)return;await s6StopScan();try{s6OpenScannedHive(raw);result.textContent="Otworzono kartę ula.";if(navigator.vibrate)navigator.vibrate(100);}catch(error){result.textContent=error.message;alert(error.message);}return;}}catch(e){}s6ScanTimer=setTimeout(scan,450);};scan();}catch(e){if(generation!==s6ScanGeneration)return;result.textContent="Nie udało się uruchomić aparatu: "+(e.message||e)+". Sprawdź zgodę na aparat i połączenie HTTPS.";}}
 let s6QrInstance=null;
 function s6RefreshQrHiveOptions(){
  const select=document.getElementById("s6-qr-hive");if(!select)return;
