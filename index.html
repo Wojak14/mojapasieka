@@ -4494,7 +4494,6 @@ function generateBeeForecast(days){
     const flowEnded = /(koniec pożytku|pożytek zakończ|po miodobraniu|miodobranie zakończ|ostatnie miodobranie)/i.test(seasonNotes);
     const harvestRecorded = /(miodobranie|odebrano miód|odebrany miód)/i.test(seasonNotes);
     const lowStoresRecorded = /(mało pokarmu|brak pokarmu|niski[e]? zapas[y]? pokarmu|głoduj|głodne rodziny)/i.test(seasonNotes);
-    const swarmRecorded = /(rojka|nastrój rojowy|matecznik rojowy|rójka)/i.test(seasonNotes);
 
     const month = now.getMonth() + 1;
     let seasonStage;
@@ -4526,12 +4525,43 @@ function generateBeeForecast(days){
     const shortDay = nextDays.find(isShortCheckDay);
     const formatDate = d => `${pad(d.date.getDate())}.${pad(d.date.getMonth()+1)}.${d.date.getFullYear()}`;
 
-    let swarmRisk = 10;
-    if (month >= 4 && month <= 7 && recentMean >= 10) swarmRisk += 35;
-    if (swarmRecorded) swarmRisk += 35;
-    if (bloomObserved && month >= 4 && month <= 7) swarmRisk += 15;
-    if (swarmRisk > 95) swarmRisk = 95;
-    let swarmText = swarmRisk >= 65 ? "podwyższone — sprawdź nastrój rojowy" : swarmRisk >= 35 ? "umiarkowane" : "niskie poza głównym okresem rojowym";
+    // BEE SWARM RISK FIX PRO — heurystyka sezonowa, nie prawdopodobieństwo.
+    function assessSwarmRisk(date, mean, readNote) {
+      const m = date.getMonth() + 1;
+      const caps = [0,0,20,70,100,100,85,40,15,5,0,0];
+      const cap = caps[m-1];
+      if (!cap) return {risk:0, text:"poza sezonem rojowym — zimowla"};
+      const signal = /rójk\p{L}*|rojk\p{L}*|nastr[oó]j\p{L}*\s+rojow\p{L}*|matecznik\p{L}*\s+rojow\p{L}*/iu;
+      const negative = /\b(?:brak|bez|nie|wykluczono|ustąpił\p{L}*|usunięto)\b/iu;
+      const planned = /\b(?:sprawdź|sprawdzić|kontrola|skontrolować|zaplanowano|ryzyko)\b/iu;
+      let observed = false, bloom = false;
+      // Najnowsza jednoznaczna obserwacja ma pierwszeństwo.
+      let decided = false;
+      for (let age=0; age<14; age++) {
+        const d = new Date(date.getFullYear(),date.getMonth(),date.getDate()-age,12);
+        const key = `${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")}.${d.getFullYear()}`;
+        const note = String(readNote(key) || "").toLowerCase();
+        const clauses = note.split(/[.!?;\n]+|\b(?:ale|jednak|natomiast)\b/u);
+        if (!decided) {
+          const relevant = clauses.filter(c=>signal.test(c) && !planned.test(c));
+          if (relevant.length) {
+            observed = relevant.some(c=>!negative.test(c));
+            decided = true;
+          }
+        }
+        if (clauses.some(c=>/(kwitn|pożytek|nektar|rzepak|akacj|lipa|wierz|malin|gryka|wrzos)/i.test(c) && !negative.test(c))) bloom=true;
+      }
+      const warm = Number.isFinite(mean) && mean >= 10;
+      let risk = warm ? 10 : 0;
+      if (warm && m>=4 && m<=7) risk += 35;
+      if (observed) risk += 35;
+      if (warm && bloom && m>=4 && m<=7) risk += 15;
+      risk = Math.min(cap,risk);
+      return {risk, text:risk>=65 ? "podwyższone — sprawdź nastrój rojowy" : risk>=35 ? "umiarkowane" : "niskie"};
+    }
+    const swarmAssessment = assessSwarmRisk(now, recentMean, readNoteForDate);
+    const swarmRisk = swarmAssessment.risk;
+    const swarmText = swarmAssessment.text;
 
     const tasks = [];
     const addTask = (date, text) => tasks.push({ date, text });
