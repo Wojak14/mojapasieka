@@ -664,7 +664,7 @@ button[onclick^="saveNote("] {
 }
 @media (max-width:340px) {.month .bee-month-color-legend .bee-color-items {grid-template-columns:1fr;}}
 </style>
-<style id="bee-hide-sync-pro-panel">#bee-sync-pro-collapsible { display: none !important; }</style>
+<style id="bee-hide-sync-pro-panel">html:not(.bee-show-sync-panel) #bee-sync-pro-collapsible { display: none !important; }</style>
 </head>
 
 <body>
@@ -8207,5 +8207,23 @@ setTimeout(()=>{if(!window.beeExitPaused)run(true);},15000);setInterval(()=>{if(
 })();
 </script>
 <style id="bee-menu-order">body #bee-mobile-bar > button {order:0!important;} body #bee-mobile-bar #bee-bar-toggle {order:0!important;position:relative!important;bottom:auto!important;}</style>
+<details id="bee-app-settings" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px">
+<summary style="cursor:pointer;font-weight:bold;padding:10px 0">⚙️ Ustawienia aplikacji</summary>
+<label style="display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer"><input type="checkbox" id="bee-settings-show-sync" style="width:22px;height:22px;flex-shrink:0"> Pokaż panel BEE FIREBASE SYNC PRO</label>
+<small id="bee-settings-status" role="status"></small>
+</details>
+<script id="bee-app-settings-script">
+(function(){
+ const key='bee.ui.showSyncPanel.v1';
+ const settings=document.getElementById('bee-app-settings');
+ const input=document.getElementById('bee-settings-show-sync');
+ const status=document.getElementById('bee-settings-status');
+ function apply(value){input.checked=value;document.documentElement.classList.toggle('bee-show-sync-panel',value);}
+ try{apply(localStorage.getItem(key)==='1');}catch(e){apply(false);status.textContent='Nie można odczytać zapisanego ustawienia.';}
+ input.addEventListener('change',()=>{apply(input.checked);try{localStorage.setItem(key,input.checked?'1':'0');status.textContent='Zapisano ustawienie.';}catch(e){status.textContent='Ustawienie działa do zamknięcia strony; zapis niedostępny.';}});
+ function place(){document.body.appendChild(settings);}
+ if(document.readyState==='complete')place();else window.addEventListener('load',place,{once:true});
+})();
+</script>
 </body>
 </html>
