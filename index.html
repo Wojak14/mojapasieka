@@ -2657,7 +2657,7 @@ font-weight:bold;
  <div id="bee-task-list"></div>
 <style>#task-sync-run,#task-sync-auto,#task-sync-resolve,#task-conflicts button{padding:10px;border:1px solid #c49a20;border-radius:8px;background:#fff1bd;color:#302600;font:inherit;margin:4px;cursor:pointer}#task-conflicts pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
 
-</section>
+</section><details id="bee-task-sync-controls" style="margin:14px 5px;padding:12px;border:1px solid #d9bd63;border-radius:10px"><summary>☁️ Synchronizacja listy prac</summary><section id="bee-compact-task" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5"><h3>📋 Synchronizacja listy prac</h3><button type="button" id="task-sync-run">🔄 Synchronizuj listę prac</button> <button type="button" id="task-sync-auto"></button> <button type="button" id="task-sync-resolve">Rozwiąż konflikt zadania</button><div id="task-conflicts"></div><div id="task-sync-status" style="white-space:pre-wrap">Oczekiwanie na synchronizację.</div></section></details><style>#bee-task-sync-controls #bee-compact-task{display:block!important}</style>
 
 <div id="bee-mobile-bar" aria-label="Szybkie akcje mobilne">
 <button type="button" id="s6-quick-top">⬆ Góra</button>
@@ -6492,7 +6492,7 @@ if ("serviceWorker" in navigator) {
  const key=()=> 'bee-tasks:'+apiary();
  const msg=t=>{if($('status'))$('status').textContent=t;};
  function read(){try{const v=JSON.parse(localStorage.getItem(key())||'[]');return Array.isArray(v)?v:[];}catch(e){msg('Nie można odczytać zadań: '+e.message);return [];}}
- function write(rows){localStorage.setItem(key(),JSON.stringify(rows));}
+ function write(rows){localStorage.setItem(key(),JSON.stringify(rows));window.dispatchEvent(new Event('bee-tasks-changed'));}
  const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
  function reset(){editing=null;editingApiary=null;editingSnapshot=null;$('title').value='';$('date').value=today();$('hive').value='';$('priority').value='normalny';$('notes').value='';$('save').textContent='➕ Dodaj zadanie';$('cancel').hidden=true;}
  function refreshHives(){
@@ -6515,8 +6515,8 @@ if ("serviceWorker" in navigator) {
   try{write(rows);reset();render();msg('Zadanie zapisane.');}catch(e){msg('Nie udało się zapisać: '+e.message);}
  }
  async function update(id,action){
-  const rows=read(),task=rows.find(x=>x.id===id);if(!task)return;
-  if(action==='delete'){if(!confirm('Usunąć zadanie „'+task.title+'”? Pozostałe dane pozostaną bez zmian.'))return;if(!await window.beeSafetyBackup()){alert('Nie wykonano kopii — operacja anulowana.');return;}const index=rows.indexOf(task);rows.splice(index,1);}
+  const originalKey=key(),originalRaw=localStorage.getItem(originalKey);const rows=read(),task=rows.find(x=>x.id===id);if(!task)return;
+  if(action==='delete'){if(!confirm('Usunąć zadanie „'+task.title+'”? Pozostałe dane pozostaną bez zmian.'))return;if(!await window.beeSafetyBackup()){alert('Nie wykonano kopii — operacja anulowana.');return;}if(key()!==originalKey||localStorage.getItem(originalKey)!==originalRaw){msg('Lista zmieniła się podczas tworzenia kopii. Ponów usunięcie.');return;}const index=rows.indexOf(task);rows.splice(index,1);}
   else if(action==='done')task.status=task.status==='done'?'open':'done';
   else if(action==='postpone'){
    const base=new Date((task.date||today())+'T12:00:00');if(isNaN(base.getTime()))return;
@@ -7420,7 +7420,7 @@ if ("serviceWorker" in navigator) {
 })();
 </script>
 
-<section id="bee-compact-task" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5"><h3>📋 Synchronizacja listy prac</h3><button type="button" id="task-sync-run">🔄 Synchronizuj listę prac</button> <button type="button" id="task-sync-auto"></button> <button type="button" id="task-sync-resolve">Rozwiąż konflikt zadania</button><div id="task-conflicts"></div><div id="task-sync-status" style="white-space:pre-wrap">Oczekiwanie na synchronizację.</div></section>
+
 <section id="bee-live-sync" style="margin:18px 5px;padding:14px;background:#fffdf5;border:1px solid #d9bd63;border-radius:12px;max-width:1100px">
 <h2>☁️ Synchronizacja notatek kalendarza — Android ↔ Windows</h2>
 <p>Zaloguj się na obu urządzeniach na to samo konto Google. Synchronizacja notatek tekstowych: LIVE SYNC — nasłuch zmian Firebase w aktywnej aplikacji. Wcześniejsze różniące się wpisy są chronione i wyświetlane poniżej do ręcznego rozstrzygnięcia. Karty uli i nagrania głosowe nie są tutaj zmieniane.</p>
@@ -8042,7 +8042,7 @@ setInterval(automatic,120000);window.addEventListener('bee-warehouse-changed',()
 <script type="module">
 (()=>{
 const status=document.getElementById('task-sync-status'),button=document.getElementById('task-sync-run'),toggle=document.getElementById('task-sync-auto');
-const valid=k=>/^bee-tasks:(?:pasieka_\d+|default)$/.test(k);let busy=false,fs,auth,db;
+const valid=k=>/^bee-tasks:(?:pasieka_(?:user_)?\d+|default)$/.test(k);let busy=false,fs,auth,db;
 const read=k=>{const a=JSON.parse(localStorage.getItem(k)||'[]');if(!Array.isArray(a)||a.some(x=>!x||typeof x.id!=='string'||!x.id)||new Set(a.map(x=>x.id)).size!==a.length)throw Error('Nieprawidłowe lub starsze wpisy: '+k);return a;};
 const canon=x=>JSON.stringify(x,(_k,v)=>v && typeof v==='object' && !Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const eq=(a,b)=>canon(a)===canon(b);
@@ -8052,7 +8052,7 @@ async function syncCore(resolve=false,automaticMode=false){if(busy)return;if(!na
 if(!db){({auth,db}=await window.beeFirebase.prepare());fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);}await auth.authStateReady();const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się do Firebase.');
 const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');};
 const baseKey='bee-task-sync-v8:'+uid,base=JSON.parse(localStorage.getItem(baseKey)||'{}');
-window.beeV9.account(uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'tasksSyncV8');const snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled);guard();const remote=new Map();for(const d of snap.docs){const r=d.data();if(!valid(r.key)||typeof r.id!=='string'||(!r.deleted&&(!r.value||r.value.id!==r.id)))throw Error('Nieprawidłowy wpis w chmurze.');remote.set(JSON.stringify([r.key,r.id]),r);}
+window.beeV9.account(uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'tasksSyncV8');const snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled,()=>schedule(1000));guard();const remote=new Map();for(const d of snap.docs){const r=d.data();if(!valid(r.key)||typeof r.id!=='string'||(!r.deleted&&(!r.value||r.value.id!==r.id)))throw Error('Nieprawidłowy wpis w chmurze.');remote.set(JSON.stringify([r.key,r.id]),r);}
 const keys=new Set([...Object.keys(localStorage).filter(valid),...Object.keys(base).filter(valid),...Array.from(remote.values(),r=>r.key)]);let sent=0,received=0,same=0,conflicts=[];const panel=document.getElementById("task-conflicts");panel.replaceChildren();
 for(const k of keys){const initial=localStorage.getItem(k),a=read(k),local=new Map(a.map(x=>[x.id,x])),b=new Map((base[k]||[]).map(x=>[x.id,x.value]));const ids=new Set([...local.keys(),...b.keys(),...Array.from(remote.values()).filter(r=>r.key===k).map(r=>r.id)]);const next=new Map(local),nb=new Map(b);
 for(const id of ids){guard();const l=local.get(id)||null, r=remote.get(JSON.stringify([k,id])),v=r&&!r.deleted?r.value:null,old=b.get(id)||null;const known=b.has(id);if(eq(l,v)){if(l||r||known)nb.set(id,l);same++;continue;}
@@ -8065,7 +8065,14 @@ if(received&&typeof window.beeRenderTasks==='function')window.beeRenderTasks();s
 return {ok:(conflicts.length)===0,conflicts:(conflicts.length)};
 }catch(e){status.textContent='Synchronizacja listy prac wstrzymana: '+e.message;}finally{busy=false;button.disabled=false;document.getElementById("task-sync-resolve").disabled=false;}}
 window.beeExitModules.tasks={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve(),manual:()=>sync()};
-const enabled=()=>localStorage.getItem('bee-task-auto-v8')==='1';const label=()=>toggle.textContent='Automatyczna synchronizacja listy prac: '+(enabled()?'WŁ.':'WYŁ.');button.onclick=()=>sync();document.getElementById("task-sync-resolve").onclick=()=>sync(true);toggle.onclick=()=>{if(enabled())localStorage.removeItem('bee-task-auto-v8');else if(confirm('Włączyć synchronizację listy prac? Wykonaj kopie danych obu urządzeń.')){localStorage.setItem('bee-task-auto-v8','1');sync();}label();};label();setInterval(()=>{if(enabled())window.beeV9.auto("tasks",()=>sync(false,true));},120000);window.addEventListener('online',()=>{if(enabled())window.beeV9.auto("tasks",()=>sync(false,true));});document.addEventListener('visibilitychange',()=>{if(enabled())window.beeV9.auto("tasks",()=>sync(false,true));});if(enabled())window.beeV9.auto("tasks",()=>sync(false,true));
+let timer=null, running=false, pending=false, failures=0;
+const enabled=()=>localStorage.getItem('bee-task-auto-v8')==='1';
+const allowed=()=>enabled()&&navigator.onLine&&!document.hidden&&!window.beeExitPaused;
+function schedule(delay=3000){pending=true;if(!allowed()||running)return;clearTimeout(timer);timer=setTimeout(drain,delay);}
+async function drain(){timer=null;if(!allowed()||running||!pending)return;if(window.beeSyncPro.busy()||busy){schedule(3000);return;}running=true;pending=false;try{const ok=await sync(false,true);if(ok){failures=0;}else if(status.textContent.includes("Zachowano obie wersje:")){failures=0;}else{failures++;pending=true;}}catch(e){failures++;pending=true;}finally{running=false;if(pending&&allowed())schedule(failures?Math.min(120000,5000*2**Math.min(failures,5)):3000);}}
+window.addEventListener('bee-tasks-changed',()=>schedule());
+window.addEventListener('storage',e=>{if(e.key&&valid(e.key))schedule();});
+const label=()=>toggle.textContent='Automatyczna synchronizacja listy prac: '+(enabled()?'WŁ.':'WYŁ.');button.onclick=()=>sync();document.getElementById("task-sync-resolve").onclick=()=>sync(true);toggle.onclick=()=>{if(enabled())localStorage.removeItem('bee-task-auto-v8');else if(confirm('Włączyć synchronizację listy prac? Wykonaj kopie danych obu urządzeń.')){localStorage.setItem('bee-task-auto-v8','1');sync();}label();};label();setInterval(()=>{if(enabled())schedule(0);},120000);window.addEventListener('online',()=>{if(enabled())schedule(0);});document.addEventListener('visibilitychange',()=>{if(enabled())schedule(0);});if(enabled())schedule(0);
 })();
 </script>
 
