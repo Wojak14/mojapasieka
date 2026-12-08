@@ -8197,9 +8197,10 @@ setTimeout(()=>{if(!window.beeExitPaused)run(true);},15000);setInterval(()=>{if(
  }
  for(const [id,label] of items)add(label,()=>document.getElementById(id),/save|delete|clear|renumber|resolve|cancel|import|confirm|move-hive/i.test(id));
  const top=document.getElementById('s6-quick-top'),down=document.getElementById('s6-quick-down'),exit=document.getElementById('bee-exit-app');
- const special=new Set([top,down,exit,toggle]);
+ const apiary=document.getElementById('s6-quick-apiary'),tasks=document.getElementById('s6-quick-tasks');
+ const special=new Set([top,apiary,tasks,down,exit,toggle]);
  const middle=Array.from(bar.children).filter(b=>b.tagName==='BUTTON'&&!special.has(b)).sort((a,b)=>norm(a.textContent).localeCompare(norm(b.textContent),'pl'));
- bar.append(top,...middle,down,exit,toggle);
+ bar.append(top,apiary,tasks,...middle,down,exit,toggle);
  };
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
