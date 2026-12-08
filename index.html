@@ -577,6 +577,93 @@ button[onclick^="saveNote("] {
   max-width: 100%;
 }
 </style>
+<style id="bee-smart-calendar-colors">
+/* K2 V3: weather background, original seasonal date badge */
+.calendar-scroll td[data-bee-day-color], .calendar-scroll td:has([data-bee-day-color]) { background:var(--bee-day-color) !important; color:#202820 !important; }
+.calendar-scroll td:has([data-bee-day-color]) > div[data-bee-day-color] { background:transparent !important; color:inherit !important; }
+.calendar-scroll [data-bee-day-color].green { --bee-season:#8BC34A; --bee-season-text:#17240c; }
+.calendar-scroll [data-bee-day-color].yellow { --bee-season:#FFEB3B; --bee-season-text:#292400; }
+.calendar-scroll [data-bee-day-color].orange { --bee-season:#FF9800; --bee-season-text:#302000; }
+.calendar-scroll [data-bee-day-color].red { --bee-season:#F44336; --bee-season-text:#171717; }
+.calendar-scroll [data-bee-day-color].black { --bee-season:#000; --bee-season-text:#fff; }
+.calendar-scroll [data-bee-day-color] > .day-number { background:var(--bee-season,transparent); color:var(--bee-season-text,#202820); border-radius:4px; padding:0 4px; margin-right:3px; }
+.calendar-scroll td:has([data-bee-day-color]) > div:not([data-bee-day-color]).red { color:#171717; }
+.calendar-scroll td[data-bee-day-color="good"], .calendar-scroll td:has([data-bee-day-color="good"]) { --bee-day-color:#d9efdf; }
+.calendar-scroll td[data-bee-day-color="limited"], .calendar-scroll td:has([data-bee-day-color="limited"]) { --bee-day-color:#ffe8c5; }
+.calendar-scroll td[data-bee-day-color="bad"], .calendar-scroll td:has([data-bee-day-color="bad"]) { --bee-day-color:#f8d9d9; }
+.calendar-scroll td[data-bee-day-color="observe"], .calendar-scroll td:has([data-bee-day-color="observe"]) { --bee-day-color:#dce9fa; }
+.calendar-scroll td[data-bee-day-color="unknown"], .calendar-scroll td:has([data-bee-day-color="unknown"]) { --bee-day-color:#e8eaed; }
+</style>
+<style id="bee-month-color-legend-style">
+.bee-month-color-legend{box-sizing:border-box;max-width:100%;margin:8px 0;padding:8px;border:1px solid #8886;border-radius:6px;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.bee-month-color-legend strong{display:block;margin:3px 0}
+.bee-month-color-legend .bee-color-items{display:flex;flex-wrap:wrap;gap:4px 12px}
+.bee-month-color-legend .bee-color-item{display:inline-flex;align-items:center;gap:5px;max-width:100%}
+.bee-month-color-legend .bee-color-swatch{display:inline-block;width:14px;height:14px;flex:0 0 14px;border:1px solid #777;border-radius:3px;box-sizing:border-box}
+
+/* Weather legend only: full-color, high-contrast labels */
+.bee-month-color-legend strong:first-child{font-size:13px;font-weight:800;margin-bottom:6px}
+.bee-month-color-legend strong:first-child + .bee-color-items{gap:6px;margin-bottom:10px}
+.bee-month-color-legend strong:first-child + .bee-color-items .bee-color-item{box-sizing:border-box;padding:6px 9px;border:1px solid currentColor;border-radius:6px;font-weight:700;font-size:12px;line-height:1.35;min-width:0}
+.bee-month-color-legend strong:first-child + .bee-color-items .bee-color-swatch{display:none}
+.bee-month-color-legend strong:first-child + .bee-color-items .bee-color-item:nth-child(1){background:#d9efdf;color:#18552c}
+.bee-month-color-legend strong:first-child + .bee-color-items .bee-color-item:nth-child(1)::before{content:"✓";font-weight:800}
+.bee-month-color-legend strong:first-child + .bee-color-items .bee-color-item:nth-child(2){background:#ffe8c5;color:#744509}
+.bee-month-color-legend strong:first-child + .bee-color-items .bee-color-item:nth-child(2)::before{content:"!";font-weight:800}
+.bee-month-color-legend strong:first-child + .bee-color-items .bee-color-item:nth-child(3){background:#f8d9d9;color:#842323}
+.bee-month-color-legend strong:first-child + .bee-color-items .bee-color-item:nth-child(3)::before{content:"×";font-weight:800}
+.bee-month-color-legend strong:first-child + .bee-color-items .bee-color-item:nth-child(4){background:#dce9fa;color:#244f87}
+.bee-month-color-legend strong:first-child + .bee-color-items .bee-color-item:nth-child(4)::before{content:"●";font-weight:800}
+.bee-month-color-legend strong:first-child + .bee-color-items .bee-color-item:nth-child(5){background:#e8eaed;color:#454950}
+.bee-month-color-legend strong:first-child + .bee-color-items .bee-color-item:nth-child(5)::before{content:"?";font-weight:800}
+
+
+/* Seasonal legend PRO — presentation only */
+.bee-month-color-legend strong:nth-of-type(2){font-size:13px;font-weight:800;margin-bottom:6px}
+.bee-month-color-legend strong:nth-of-type(2) + .bee-color-items{gap:6px}
+.bee-month-color-legend strong:nth-of-type(2) + .bee-color-items .bee-color-item{box-sizing:border-box;padding:6px 9px;border:1px solid #0006;border-radius:6px;font-weight:700;font-size:12px;line-height:1.35;min-width:0;color:#171717}
+.bee-month-color-legend strong:nth-of-type(2) + .bee-color-items .bee-color-swatch{display:none}
+.bee-month-color-legend strong:nth-of-type(2) + .bee-color-items .bee-color-item:nth-child(1){background:#8BC34A;}
+.bee-month-color-legend strong:nth-of-type(2) + .bee-color-items .bee-color-item:nth-child(1)::before{content:"🐝"}
+.bee-month-color-legend strong:nth-of-type(2) + .bee-color-items .bee-color-item:nth-child(2){background:#FFEB3B;}
+.bee-month-color-legend strong:nth-of-type(2) + .bee-color-items .bee-color-item:nth-child(2)::before{content:"🍯"}
+.bee-month-color-legend strong:nth-of-type(2) + .bee-color-items .bee-color-item:nth-child(3){background:#FF9800;}
+.bee-month-color-legend strong:nth-of-type(2) + .bee-color-items .bee-color-item:nth-child(3)::before{content:"👑"}
+.bee-month-color-legend strong:nth-of-type(2) + .bee-color-items .bee-color-item:nth-child(4){background:#F44336;}
+.bee-month-color-legend strong:nth-of-type(2) + .bee-color-items .bee-color-item:nth-child(4)::before{content:"🛡️"}
+.bee-month-color-legend strong:nth-of-type(2) + .bee-color-items .bee-color-item:nth-child(5){background:#000;color:#fff;border-color:#777;}
+.bee-month-color-legend strong:nth-of-type(2) + .bee-color-items .bee-color-item:nth-child(5)::before{content:"❄️"}
+</style>
+
+<style id="bee-day-details-pro">
+.calendar-scroll td:has(.bee-day-details),.calendar-scroll td:has(.bee-day-note-preview){height:auto;min-height:120px;aspect-ratio:auto;overflow:visible;}
+.calendar-scroll .bee-day-details{display:block;font-size:12px;line-height:1.35;padding:3px;overflow-wrap:anywhere;text-align:left;color:#202820;}
+.bee-day-season,.bee-day-temp{font-weight:700;}.bee-day-warning{font-weight:600;}.bee-day-advice{margin-top:4px;}
+.calendar-scroll .bee-day-note-preview{margin:4px 3px;padding:4px;background:#fff;color:#202020;border:1px solid #aaa;border-radius:4px;font-size:12px;line-height:1.3;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;max-height:5.2em;overflow:hidden;}
+</style>
+<style id="bee-calendar-responsive-pro">
+/* K2 V5: calendar presentation only; seven weekday columns retained. */
+.month {min-width:0;max-width:100%;box-sizing:border-box;}
+.month .calendar-scroll {width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow-x:auto;overflow-y:hidden;}
+.month .calendar-scroll::after {display:none;}
+.month .calendar-scroll > table {width:100%;min-width:980px;max-width:none;table-layout:fixed;}
+.month .calendar-scroll td {width:14.2857%;min-width:0;height:auto;aspect-ratio:auto;vertical-align:top;overflow:visible;padding:6px !important;box-sizing:border-box;overflow-wrap:anywhere;line-height:1.4;font-size:13px;}
+.month .calendar-scroll td:has(.day-number) {height:112px;}
+.month .calendar-scroll .day-content {position:static;inset:auto;overflow:visible;font-size:13px !important;line-height:1.4;}
+.month .calendar-scroll .day-number {display:inline-block;min-width:1.4em;font-size:15px;line-height:1.5;}
+.month .calendar-scroll .bee-day-details {font-size:13px;line-height:1.45;padding:3px 0;}
+.month .calendar-scroll .bee-day-note-preview {font-size:13px;line-height:1.4;max-height:5.6em;margin:4px 0;}
+.month .bee-month-color-legend {width:100%;min-width:0;max-width:100%;}
+.month .bee-month-color-legend .bee-color-items {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:6px;}
+.month .bee-month-color-legend .bee-color-item {min-width:0;white-space:normal;overflow-wrap:anywhere;}
+@media (max-width:700px) {
+ .month .calendar-scroll > table {min-width:1050px;}
+ .month .calendar-scroll td {font-size:14px;}
+ .month .calendar-scroll .bee-day-details,.month .calendar-scroll .bee-day-note-preview {font-size:14px;}
+ .month .bee-month-color-legend .bee-color-items {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media (max-width:340px) {.month .bee-month-color-legend .bee-color-items {grid-template-columns:1fr;}}
+</style>
 </head>
 
 <body>
@@ -769,6 +856,8 @@ font-weight:bold;
 </tr>
 </table>
 </div>
+<div class="bee-month-color-legend" aria-label="Legenda kolorów kalendarza"><strong>Tło dnia – pogoda</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#d9efdf"></span>Korzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#ffe8c5"></span>Ograniczone</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#f8d9d9"></span>Niekorzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#dce9fa"></span>Obserwacja</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#e8eaed"></span>Nieaktualne lub niepełne dane</span></div><strong>Kolory sezonowe (numer dnia lub tło bez prognozy)</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#8BC34A"></span>Prace pasieczne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FFEB3B"></span>Miodobranie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FF9800"></span>Rójka</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#F44336"></span>Leczenie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#000"></span>Zimowla</span></div></div>
+
 
 <div class="notes">
 <strong>Uwagi miesiąca STYCZEŃ :</strong><br>
@@ -856,6 +945,8 @@ font-weight:bold;
 </tr>
 </table>
 </div>
+<div class="bee-month-color-legend" aria-label="Legenda kolorów kalendarza"><strong>Tło dnia – pogoda</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#d9efdf"></span>Korzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#ffe8c5"></span>Ograniczone</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#f8d9d9"></span>Niekorzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#dce9fa"></span>Obserwacja</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#e8eaed"></span>Nieaktualne lub niepełne dane</span></div><strong>Kolory sezonowe (numer dnia lub tło bez prognozy)</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#8BC34A"></span>Prace pasieczne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FFEB3B"></span>Miodobranie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FF9800"></span>Rójka</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#F44336"></span>Leczenie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#000"></span>Zimowla</span></div></div>
+
 
 <div class="notes">
 <strong>Uwagi miesiąca:</strong><br>
@@ -966,6 +1057,8 @@ font-weight:bold;
 </tr>
 </table>
 </div>
+<div class="bee-month-color-legend" aria-label="Legenda kolorów kalendarza"><strong>Tło dnia – pogoda</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#d9efdf"></span>Korzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#ffe8c5"></span>Ograniczone</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#f8d9d9"></span>Niekorzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#dce9fa"></span>Obserwacja</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#e8eaed"></span>Nieaktualne lub niepełne dane</span></div><strong>Kolory sezonowe (numer dnia lub tło bez prognozy)</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#8BC34A"></span>Prace pasieczne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FFEB3B"></span>Miodobranie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FF9800"></span>Rójka</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#F44336"></span>Leczenie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#000"></span>Zimowla</span></div></div>
+
 
 <div class="notes">
 <strong>Uwagi miesiąca:</strong><br>
@@ -1088,6 +1181,8 @@ font-weight:bold;
 </tr>
 </table>
 </div>
+<div class="bee-month-color-legend" aria-label="Legenda kolorów kalendarza"><strong>Tło dnia – pogoda</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#d9efdf"></span>Korzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#ffe8c5"></span>Ograniczone</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#f8d9d9"></span>Niekorzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#dce9fa"></span>Obserwacja</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#e8eaed"></span>Nieaktualne lub niepełne dane</span></div><strong>Kolory sezonowe (numer dnia lub tło bez prognozy)</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#8BC34A"></span>Prace pasieczne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FFEB3B"></span>Miodobranie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FF9800"></span>Rójka</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#F44336"></span>Leczenie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#000"></span>Zimowla</span></div></div>
+
 
 <div class="notes">
 <strong>Uwagi miesiąca:</strong><br>
@@ -1241,6 +1336,8 @@ font-weight:bold;
 </tr>
 </table>
 </div>
+<div class="bee-month-color-legend" aria-label="Legenda kolorów kalendarza"><strong>Tło dnia – pogoda</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#d9efdf"></span>Korzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#ffe8c5"></span>Ograniczone</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#f8d9d9"></span>Niekorzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#dce9fa"></span>Obserwacja</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#e8eaed"></span>Nieaktualne lub niepełne dane</span></div><strong>Kolory sezonowe (numer dnia lub tło bez prognozy)</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#8BC34A"></span>Prace pasieczne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FFEB3B"></span>Miodobranie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FF9800"></span>Rójka</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#F44336"></span>Leczenie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#000"></span>Zimowla</span></div></div>
+
 
 <div class="notes">
 <strong>Uwagi miesiąca:</strong><br>
@@ -1342,6 +1439,8 @@ font-weight:bold;
 </tr>
 </table>
 </div>
+<div class="bee-month-color-legend" aria-label="Legenda kolorów kalendarza"><strong>Tło dnia – pogoda</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#d9efdf"></span>Korzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#ffe8c5"></span>Ograniczone</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#f8d9d9"></span>Niekorzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#dce9fa"></span>Obserwacja</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#e8eaed"></span>Nieaktualne lub niepełne dane</span></div><strong>Kolory sezonowe (numer dnia lub tło bez prognozy)</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#8BC34A"></span>Prace pasieczne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FFEB3B"></span>Miodobranie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FF9800"></span>Rójka</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#F44336"></span>Leczenie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#000"></span>Zimowla</span></div></div>
+
 
 <div class="notes">
 <strong>Uwagi miesiąca:</strong><br>
@@ -1436,6 +1535,8 @@ font-weight:bold;
     </tr>
   </table>
    </div>
+<div class="bee-month-color-legend" aria-label="Legenda kolorów kalendarza"><strong>Tło dnia – pogoda</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#d9efdf"></span>Korzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#ffe8c5"></span>Ograniczone</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#f8d9d9"></span>Niekorzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#dce9fa"></span>Obserwacja</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#e8eaed"></span>Nieaktualne lub niepełne dane</span></div><strong>Kolory sezonowe (numer dnia lub tło bez prognozy)</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#8BC34A"></span>Prace pasieczne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FFEB3B"></span>Miodobranie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FF9800"></span>Rójka</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#F44336"></span>Leczenie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#000"></span>Zimowla</span></div></div>
+
 
   <div class="notes">
     <strong>Uwagi:</strong><br>
@@ -1535,6 +1636,8 @@ font-weight:bold;
     </tr>
   </table>
   </div>
+<div class="bee-month-color-legend" aria-label="Legenda kolorów kalendarza"><strong>Tło dnia – pogoda</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#d9efdf"></span>Korzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#ffe8c5"></span>Ograniczone</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#f8d9d9"></span>Niekorzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#dce9fa"></span>Obserwacja</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#e8eaed"></span>Nieaktualne lub niepełne dane</span></div><strong>Kolory sezonowe (numer dnia lub tło bez prognozy)</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#8BC34A"></span>Prace pasieczne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FFEB3B"></span>Miodobranie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FF9800"></span>Rójka</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#F44336"></span>Leczenie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#000"></span>Zimowla</span></div></div>
+
 
   <div class="notes">
     <strong>Uwagi:</strong><br>
@@ -1628,6 +1731,8 @@ font-weight:bold;
 </tr>
 </table>
 </div>
+<div class="bee-month-color-legend" aria-label="Legenda kolorów kalendarza"><strong>Tło dnia – pogoda</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#d9efdf"></span>Korzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#ffe8c5"></span>Ograniczone</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#f8d9d9"></span>Niekorzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#dce9fa"></span>Obserwacja</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#e8eaed"></span>Nieaktualne lub niepełne dane</span></div><strong>Kolory sezonowe (numer dnia lub tło bez prognozy)</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#8BC34A"></span>Prace pasieczne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FFEB3B"></span>Miodobranie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FF9800"></span>Rójka</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#F44336"></span>Leczenie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#000"></span>Zimowla</span></div></div>
+
 
 <div class="notes">
 <strong>Uwagi miesiąca:</strong><br>
@@ -1723,6 +1828,8 @@ font-weight:bold;
 </tr>
 </table>
 </div>
+<div class="bee-month-color-legend" aria-label="Legenda kolorów kalendarza"><strong>Tło dnia – pogoda</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#d9efdf"></span>Korzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#ffe8c5"></span>Ograniczone</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#f8d9d9"></span>Niekorzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#dce9fa"></span>Obserwacja</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#e8eaed"></span>Nieaktualne lub niepełne dane</span></div><strong>Kolory sezonowe (numer dnia lub tło bez prognozy)</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#8BC34A"></span>Prace pasieczne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FFEB3B"></span>Miodobranie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FF9800"></span>Rójka</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#F44336"></span>Leczenie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#000"></span>Zimowla</span></div></div>
+
 
 <div class="notes">
 <strong>Uwagi miesiąca:</strong><br>
@@ -1820,6 +1927,8 @@ font-weight:bold;
 </tr>
 </table>
 </div>
+<div class="bee-month-color-legend" aria-label="Legenda kolorów kalendarza"><strong>Tło dnia – pogoda</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#d9efdf"></span>Korzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#ffe8c5"></span>Ograniczone</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#f8d9d9"></span>Niekorzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#dce9fa"></span>Obserwacja</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#e8eaed"></span>Nieaktualne lub niepełne dane</span></div><strong>Kolory sezonowe (numer dnia lub tło bez prognozy)</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#8BC34A"></span>Prace pasieczne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FFEB3B"></span>Miodobranie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FF9800"></span>Rójka</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#F44336"></span>Leczenie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#000"></span>Zimowla</span></div></div>
+
 
 
 <div class="notes">
@@ -1919,6 +2028,8 @@ font-weight:bold;
 </tr>
 </table>
 </div>
+<div class="bee-month-color-legend" aria-label="Legenda kolorów kalendarza"><strong>Tło dnia – pogoda</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#d9efdf"></span>Korzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#ffe8c5"></span>Ograniczone</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#f8d9d9"></span>Niekorzystne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#dce9fa"></span>Obserwacja</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#e8eaed"></span>Nieaktualne lub niepełne dane</span></div><strong>Kolory sezonowe (numer dnia lub tło bez prognozy)</strong><div class="bee-color-items"><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#8BC34A"></span>Prace pasieczne</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FFEB3B"></span>Miodobranie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#FF9800"></span>Rójka</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#F44336"></span>Leczenie</span><span class="bee-color-item"><span class="bee-color-swatch" aria-hidden="true" style="background:#000"></span>Zimowla</span></div></div>
+
 
 <div class="notes">
 <strong>Uwagi miesiąca:</strong><br>
@@ -3464,6 +3575,14 @@ function updateMarkers() {
     const noteData = readNoteForDate(key);
     const hasTextNote = !!(noteData && noteData.trim() !== "");
     const hasVoice = hasVoiceNoteMarker(key);
+    if(td.closest('.calendar-scroll')){
+      let preview=td.querySelector('.bee-day-note-preview');
+      if(hasTextNote){
+        if(!preview){preview=document.createElement('div');preview.className='bee-day-note-preview';td.append(preview);}
+        const value='📝 Własna notatka: '+noteData;
+        if(preview.textContent!==value)preview.textContent=value;
+      }else if(preview)preview.remove();
+    }
 
     if (hasTextNote || hasVoice) {
       td.classList.add("has-note");
@@ -4114,12 +4233,59 @@ let beeWeatherController = null;
 let beeWeatherPending = null;
 let beeWeatherLast = null;
 const beeWeatherDay = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+// BEE WEATHER DAY DESCRIPTION — presentation only
+const beeDayOriginal = new Map();
+function beeDayDescription(base,month,d,i,old){
+ const min=d.temperature_2m_min?.[i], max=d.temperature_2m_max?.[i], wind=d.wind_speed_10m_max?.[i], rain=d.precipitation_probability_max?.[i], sum=d.precipitation_sum?.[i];
+ const winter=[12,1,2].includes(month), labels=[];
+ if(Number.isFinite(min)&&min<=0) labels.push('ryzyko mrozu');
+ if(Number.isFinite(max)&&max<12) labels.push('niska temperatura');
+ if(Number.isFinite(max)&&max>=30) labels.push('upał');
+ if(Number.isFinite(wind)&&wind>=18) labels.push('silny wiatr');
+ if((Number.isFinite(rain)&&rain>=40)||(Number.isFinite(sum)&&sum>=1)) labels.push('ryzyko opadów');
+ else if(Number.isFinite(rain)&&rain>=20) labels.push('możliwe opady');
+ const complete=[min,max,wind,rain].every(Number.isFinite);
+ const bad=max<12||wind>=18||rain>=40||(Number.isFinite(sum)&&sum>=1);
+ const season=base|| (winter?'Zimowla':month<=4?'Rozwój wiosenny':month<=7?'Sezon pożytkowy':'Przygotowanie do zimowli');
+ const advice=old?'sprawdź aktualne warunki':!complete?'niepełne dane – sprawdź warunki':winter?'kontrola zewnętrzna, bez rutynowego otwierania uli':bad?'odłóż rutynowy przegląd, kontrola zewnętrzna':max>=18&&wind<15&&rain<20&&max<30?'możliwy przegląd według potrzeb rodziny':'ostrożnie, oceń warunki na miejscu';
+ return {season, labels, temperature:Number.isFinite(min)&&Number.isFinite(max)?min+' / '+max+'°C':'', advice, old};
+}
+// BEE SMART CALENDAR PRO — visual indicator only
+function beeDayColor(month,d,i,old){
+ const min=d.temperature_2m_min?.[i],max=d.temperature_2m_max?.[i],wind=d.wind_speed_10m_max?.[i],rain=d.precipitation_probability_max?.[i],sum=d.precipitation_sum?.[i];
+ if(old||![min,max,wind,rain].every(Number.isFinite))return 'unknown';
+ if(min<=0||max<12||max>=30||wind>=18||rain>=40||(Number.isFinite(sum)&&sum>=1))return 'bad';
+ if([12,1,2].includes(month))return 'observe';
+ return max>=18&&wind<15&&rain<20?'good':'limited';
+}
+function beeDayRestore(){for(const [node,base] of beeDayOriginal){node.nodeValue=base;node.parentElement?.querySelector(".bee-day-details")?.remove();node.parentElement?.removeAttribute("data-bee-day-color");}beeDayOriginal.clear();}
+function beeDayRender(d,old){
+ beeDayRestore();const today=beeWeatherDay();const rows=new Map(d.time.map((iso,i)=>[iso,i]));
+ document.querySelectorAll('.month .calendar-scroll .day-number[data-day][data-month]').forEach(span=>{
+ const iso=calendarYear+'-'+span.dataset.month.padStart(2,'0')+'-'+span.dataset.day.padStart(2,'0');
+ if(iso<today||!rows.has(iso))return;
+ const node=Array.from(span.parentNode.childNodes).find(n=>n.nodeType===3&&n.textContent.trim());
+ if(!node)return;const base=node.nodeValue;beeDayOriginal.set(node,base);const info=beeDayDescription(base.trim(),Number(span.dataset.month),d,rows.get(iso),old);
+ node.nodeValue='';
+ const details=document.createElement('div');details.className='bee-day-details';
+ const add=(cls,text)=>{const el=document.createElement('div');el.className=cls;el.textContent=text;details.append(el);};
+ add('bee-day-season',info.season);
+ if(info.old)add('bee-day-warning','⚠️ Zapisana prognoza');
+ const icons={'ryzyko mrozu':'❄️','niska temperatura':'🥶','upał':'☀️','silny wiatr':'💨','ryzyko opadów':'🌧️','możliwe opady':'🌦️'};
+ info.labels.forEach(label=>add('bee-day-warning',(icons[label]||'')+' '+label));
+ if(info.temperature)add('bee-day-temp',info.temperature);
+ add('bee-day-advice','🐝 '+info.advice+'.');
+ node.parentNode.insertBefore(details,node.nextSibling);
+ span.parentElement.dataset.beeDayColor=beeDayColor(Number(span.dataset.month),d,rows.get(iso),old);
+ });
+}
 function loadWeather5Days(force = false) {
   const apiary = currentApiary;
   const lat = Number(apiary?.lat), lon = Number(apiary?.lon);
   const key = 'bee-weather-v1:' + apiary?.id + ':' + lat + ':' + lon;
   if (!force && beeWeatherPending?.key === key) return beeWeatherPending.promise;
   if (!force && navigator.onLine && beeWeatherLast?.key === key && Date.now()-beeWeatherLast.at < 300000 && beeWeatherLast.day === beeWeatherDay()) return Promise.resolve(beeWeatherLast.result);
+  try { beeKeepCalendarPosition(beeDayRestore); } catch (_) {}
   const seq = ++beeWeatherSequence;
   beeWeatherController?.abort();
   const controller = new AbortController(); beeWeatherController = controller;
@@ -4145,6 +4311,7 @@ function loadWeather5Days(force = false) {
       if(weatherBox) weatherBox.innerHTML = `<b>${esc(apiary.name)}</b><br><b>🌡 ${old?'Ostatnie dane':'Teraz'}:</b><br>Temp: ${fmt(temp,'°C')}<br>💨 Wiatr: ${fmt(wind,' km/h')}<br>🌧 Opady teraz: ${fmt(current.precipitation,' mm')}<br><b>Dzisiaj:</b> ${fmt(min,'°C')} – ${fmt(max,'°C')}, maks. wiatr ${fmt(tw,' km/h')}, szansa opadów ${fmt(rain,'%')}<br><span style="color:${color};font-weight:bold">${status}</span><br><small>Open-Meteo · dane modelowe: ${esc(current.time.replace('T',' '))}<br>Pobrano: ${esc(new Date(at).toLocaleString('pl-PL',{timeZone:'Europe/Warsaw'}))}<br>${old?'⚠️ Dane nieaktualne / zapisane offline':'Dane pobrane online'}${Number.isFinite(min)&&min<0?'<br>❄️ Ryzyko mrozu / przymrozku':''}</small>`;
       if(forecastBox) forecastBox.innerHTML = (old?'<b>⚠️ Ostatnia zapisana prognoza</b><br>':'')+generateBeeForecast(daily.time.map((iso,j)=>({iso,j})).filter(x=>x.iso>=today).slice(0,6).map(({iso,j})=>({name:new Date(iso+'T12:00:00').toLocaleDateString('pl-PL',{weekday:'short',day:'2-digit',month:'2-digit'}),tempMin:daily.temperature_2m_min?.[j]??'—',tempMax:daily.temperature_2m_max?.[j]??'—',wind:daily.wind_speed_10m_max?.[j]??'—',rain:daily.precipitation_probability_max?.[j]??'—'})));
       if(beeBox) beeBox.textContent = old?'⚠️ Brak aktualnej oceny warunków lotu': '🐝 Stan pszczół: '+status;
+      try { beeDayRender(daily,old); } catch (_) {}
     });
     return old || i<0 ? null : {beeStatus:status,today:{wind:tw,rain,temp},forecast:daily};
   };
