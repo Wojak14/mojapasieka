@@ -664,6 +664,7 @@ button[onclick^="saveNote("] {
 }
 @media (max-width:340px) {.month .bee-month-color-legend .bee-color-items {grid-template-columns:1fr;}}
 </style>
+<style id="bee-hide-sync-pro-panel">#bee-sync-pro-collapsible { display: none !important; }</style>
 </head>
 
 <body>
@@ -7451,7 +7452,7 @@ window.beeSyncPro=(()=>{
  async function runAll(){if(all||active)return;all=true;const btn=document.getElementById('bee-sync-pro-all');if(btn)btn.disabled=true;try{for(const [n,m] of Object.entries(window.beeExitModules||{})){if(window.beeExitPaused)break;enqueue(n);try{await m.manual();}catch(e){mark(n,'Błąd modułu: '+e.message);}}}finally{all=false;if(btn)btn.disabled=false;render();}}
  async function retry(){if(all||active||window.beeExitPaused||document.hidden||!navigator.onLine)return;all=true;try{for(const n of Object.keys(read(pendingKey,{}))){const m=window.beeExitModules[n];if(m&&!window.beeExitPaused){try{await m.manual();}catch(e){mark(n,'Błąd ponowienia: '+e.message);}}}}finally{all=false;render();}}
  setInterval(retry,120000);window.addEventListener('online',retry);
- function init(){const panel=document.createElement('section');panel.style.cssText='margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px';panel.innerHTML='<h3>☁️ BEE FIREBASE SYNC PRO</h3><button type="button" id="bee-sync-pro-all">Synchronizuj wszystkie dane</button><button type="button" id="bee-sync-pro-ack">Potwierdź sprawdzenie raportów</button><pre id="bee-sync-pro-report" style="white-space:pre-wrap"></pre>';document.getElementById('bee-sync-result').after(panel);document.getElementById('bee-sync-pro-all').onclick=runAll;document.getElementById('bee-sync-pro-ack').onclick=()=>{if(confirm('Czy sprawdzono raporty wszystkich modułów?')){render();}};render();}
+ function init(){const panel=document.createElement('details');panel.id='bee-sync-pro-collapsible';panel.style.cssText='margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px';panel.innerHTML='<summary style="cursor:pointer;font-weight:bold;padding:10px 0">☁️ BEE FIREBASE SYNC PRO</summary><button type="button" id="bee-sync-pro-all">Synchronizuj wszystkie dane</button><button type="button" id="bee-sync-pro-ack">Potwierdź sprawdzenie raportów</button><pre id="bee-sync-pro-report" style="white-space:pre-wrap"></pre>';document.body.appendChild(panel);window.addEventListener('load',()=>document.body.appendChild(panel),{once:true});document.getElementById('bee-sync-pro-all').onclick=runAll;document.getElementById('bee-sync-pro-ack').onclick=()=>{if(confirm('Czy sprawdzono raporty wszystkich modułów?')){render();}};render();}
  document.addEventListener('DOMContentLoaded',init);window.addEventListener('online',render);window.addEventListener('offline',render);return {execute,runAll,busy:()=>active||all};
 })();
 
