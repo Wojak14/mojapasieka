@@ -593,6 +593,15 @@ button[onclick^="saveNote("] {
 .calendar-scroll td[data-bee-day-color="bad"], .calendar-scroll td:has([data-bee-day-color="bad"]) { --bee-day-color:#f8d9d9; }
 .calendar-scroll td[data-bee-day-color="observe"], .calendar-scroll td:has([data-bee-day-color="observe"]) { --bee-day-color:#dce9fa; }
 .calendar-scroll td[data-bee-day-color="unknown"], .calendar-scroll td:has([data-bee-day-color="unknown"]) { --bee-day-color:#e8eaed; }
+/* BEE CALENDAR COLOR FIX PRO: note alerts are borders, never day backgrounds. */
+.calendar-scroll td.green:not([data-bee-day-color]):not(:has([data-bee-day-color])) { background:#8BC34A !important; color:#17240c; }
+.calendar-scroll td.yellow:not([data-bee-day-color]):not(:has([data-bee-day-color])) { background:#FFEB3B !important; color:#292400; }
+.calendar-scroll td.orange:not([data-bee-day-color]):not(:has([data-bee-day-color])) { background:#FF9800 !important; color:#302000; }
+.calendar-scroll td.red:not([data-bee-day-color]):not(:has([data-bee-day-color])) { background:#F44336 !important; color:#fff; }
+.calendar-scroll td.black:not([data-bee-day-color]):not(:has([data-bee-day-color])) { background:#000 !important; color:#fff; }
+.calendar-scroll td:has(> div > .day-number):not([data-bee-day-color]):not(:has([data-bee-day-color])) { background:transparent !important; }
+.calendar-scroll td.alert-low { border:1px solid #ccc; }
+
 </style>
 <style id="bee-month-color-legend-style">
 .bee-month-color-legend{box-sizing:border-box;max-width:100%;margin:8px 0;padding:8px;border:1px solid #8886;border-radius:6px;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
