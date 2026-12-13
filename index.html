@@ -8272,5 +8272,25 @@ setTimeout(()=>{if(!window.beeExitPaused)run(true);},15000);setInterval(()=>{if(
  if(document.readyState==='complete')place();else window.addEventListener('load',place,{once:true});
 })();
 </script>
+
+<style id="bee-android-menu-size-pro">
+/* Larger touch targets on touch-first mobile devices; desktop unchanged. */
+@media (pointer: coarse) and (hover: none) {
+ body.bee-android-menu #bee-mobile-bar.bee-bar-expanded {
+  width:min(320px,calc(100vw - 20px))!important;
+  gap:8px!important;
+ }
+ body.bee-android-menu #bee-mobile-bar > button {
+  min-height:56px!important;
+  font-size:18px!important;
+  line-height:1.3!important;
+  padding:12px 10px!important;
+ }
+ body.bee-android-menu #bee-mobile-bar #bee-bar-toggle {
+  min-width:128px!important;
+ }
+ body.bee-android-menu.bee-has-fixed-bar {padding-bottom:90px!important;}
+}
+</style>
 </body>
 </html>
