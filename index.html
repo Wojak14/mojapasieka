@@ -8171,7 +8171,7 @@ body #bee-mobile-bar #bee-bar-toggle {
   z-index: 3 !important;
 }
 </style>
-<style>body #bee-mobile-bar #bee-exit-app{background:#c62828!important;color:white!important}#bee-exit-screen{position:fixed;inset:0;z-index:2147483647;background:#fffdf5;color:#302600;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center}#bee-exit-screen[hidden]{display:none!important}#bee-exit-screen button{padding:12px;margin:8px;border:0;border-radius:8px;background:#fbc02d;color:#302600;font-weight:bold}</style>
+<style>body #bee-mobile-bar #bee-exit-app,body #bee-mobile-bar #bee-exit-app-bottom{background:#c62828!important;color:white!important}#bee-exit-screen{position:fixed;inset:0;z-index:2147483647;background:#fffdf5;color:#302600;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center}#bee-exit-screen[hidden]{display:none!important}#bee-exit-screen button{padding:12px;margin:8px;border:0;border-radius:8px;background:#fbc02d;color:#302600;font-weight:bold}</style>
 <div id="bee-exit-screen" hidden role="dialog" aria-modal="true" aria-labelledby="bee-exit-title"><div><h2 id="bee-exit-title">🐝 BEE ASSISTANT PRO</h2><p id="bee-exit-status" role="status"></p><button type="button" id="bee-exit-resume">Wróć do aplikacji</button></div></div>
 <script>
 (()=>{const $=id=>document.getElementById(id), screen=$('bee-exit-screen'), status=$('bee-exit-status'), resume=$('bee-exit-resume');let exiting=false;
@@ -8260,7 +8260,10 @@ setTimeout(()=>{if(!window.beeExitPaused)run(true);},15000);setInterval(()=>{if(
  const apiary=document.getElementById('s6-quick-apiary'),tasks=document.getElementById('s6-quick-tasks');
  const special=new Set([top,apiary,tasks,down,exit,toggle]);
  const middle=Array.from(bar.children).filter(b=>b.tagName==='BUTTON'&&!special.has(b)).sort((a,b)=>norm(a.textContent).localeCompare(norm(b.textContent),'pl'));
- bar.append(top,apiary,tasks,...middle,down,exit,toggle);
+ const exitBottom=exit.cloneNode(true);
+ exitBottom.id='bee-exit-app-bottom';
+ exitBottom.addEventListener('click',()=>exit.click());
+ bar.append(exit,top,apiary,tasks,...middle,down,exitBottom,toggle);
  };
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
