@@ -2208,6 +2208,64 @@ font-weight:bold;
 <!-- PANEL PASIEKI — zachowane podstawowe ustawienia -->
 <div id="apiary-panel">
   <h3>🛠 Panel pasieki</h3>
+<style id="bee-relocation-style">
+#bee-relocation-panel { margin:12px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5;color:#302600; }
+#bee-relocation-panel summary { cursor:pointer;font-weight:bold;padding:10px 0; }
+#bee-relocation-panel label { display:block;margin:10px 0; }
+#bee-relocation-panel input:not([type=checkbox]) { box-sizing:border-box;width:100%;max-width:100%;padding:11px;font-size:16px;border:1px solid #b7a16e;border-radius:7px; }
+#bee-relocation-panel button { min-height:44px;padding:10px 12px;max-width:100%;white-space:normal; }
+#bee-relocation-coords { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }
+#bee-relocation-status,#bee-relocation-sync-status,#bee-relocation-history { overflow-wrap:anywhere;white-space:pre-wrap; }
+#bee-relocation-map { height:260px;max-width:100%;margin:12px 0; }
+#bee-relocation-map[hidden] {display:none!important;}
+#bee-relocation-protection { background:#f0f8ee;border:1px solid #a9c5a5;border-radius:10px;padding:12px 14px;margin:12px 0;color:#214b2b; }
+#bee-relocation-protection ul { list-style:none;padding:0;margin:10px 0;display:grid;gap:8px; }
+#bee-relocation-protection li { display:flex;align-items:flex-start;gap:9px;line-height:1.35; }
+#bee-relocation-protection li span { flex:0 0 22px;width:22px;height:22px;display:inline-grid;place-items:center;border-radius:50%;background:#286539;color:white;font-size:15px;font-weight:bold; }
+#bee-relocation-protection small { display:block;color:#365c3b;line-height:1.4; }
+#bee-relocation-panel #bee-relocation-save { background:#2e7d32;color:#fff;border:1px solid #236127;font-weight:bold;min-height:48px; }
+#bee-relocation-panel #bee-relocation-save:disabled { opacity:.55;cursor:not-allowed; }
+@media(max-width:420px){#bee-relocation-panel #bee-relocation-save{width:100%;margin-bottom:6px;}}
+
+@media(max-width:420px){#bee-relocation-coords{grid-template-columns:1fr}}
+</style>
+<details id="bee-relocation-panel">
+<summary>📍 Zmień nazwę lub lokalizację pasieki</summary>
+<p><strong>WERSJA TESTOWA — BEE APIARY RELOCATION PRO</strong></p>
+<p id="bee-relocation-current"></p>
+<form id="bee-relocation-form">
+<label>Nowa nazwa pasieki<input id="bee-relocation-name" type="text" maxlength="120" required autocomplete="off"></label>
+<div id="bee-relocation-coords">
+<label>Szerokość GPS<input id="bee-relocation-lat" type="text" inputmode="decimal" placeholder="np. 52.123456"></label>
+<label>Długość GPS<input id="bee-relocation-lon" type="text" inputmode="decimal" placeholder="np. 23.123456"></label>
+</div>
+<button type="button" id="bee-relocation-gps">📍 Pobierz GPS urządzenia</button>
+<button type="button" id="bee-relocation-map-open">🗺️ Wybierz na mapie</button>
+<div id="bee-relocation-map" hidden></div>
+<p style="font-size:13px">Możesz zmienić samą nazwę, sam GPS lub obie wartości. GPS poszczególnych uli po przenosinach wymaga potwierdzenia na miejscu.</p>
+<div id="bee-relocation-protection" role="group" aria-labelledby="bee-relocation-protection-title">
+  <strong id="bee-relocation-protection-title">🛡️ Bezpieczeństwo danych</strong>
+  <ul>
+    <li><span aria-hidden="true">✓</span> Zachowaj wszystkie ule i ich numery</li>
+    <li><span aria-hidden="true">✓</span> Zachowaj wszystkie dotychczasowe dane</li>
+    <li><span aria-hidden="true">✓</span> Wykonaj kopię bezpieczeństwa przed zmianą</li>
+  </ul>
+  <small>Ochrona jest obowiązkowa. Kopia zostanie wykonana i zweryfikowana przed zapisem. Jeśli nie będzie możliwa, zmiana zostanie wstrzymana.</small>
+</div>
+<button type="submit" id="bee-relocation-save">💾 Zapisz zmiany</button>
+<button type="button" id="bee-relocation-reset">Anuluj zmiany</button>
+</form>
+<p id="bee-relocation-status" role="status" aria-live="polite"></p>
+<details><summary>Historia zmian tej pasieki</summary><div id="bee-relocation-history"></div></details>
+<details><summary>☁️ Testowa synchronizacja nazw i GPS</summary>
+<p style="font-size:13px">Oddzielna od sześciu dotychczasowych modułów. Wymaga tej samej wersji testowej oraz tego samego konta Google na obu urządzeniach. Nowa kolekcja Firebase może wymagać uprawnień. Włącz dopiero na danych testowych.</p>
+<button type="button" id="bee-relocation-sync">Synchronizuj nazwy i GPS teraz</button>
+<label><input type="checkbox" id="bee-relocation-auto"> Automatyczna synchronizacja nazw i GPS (co 2 minuty, po powrocie online)</label>
+<p id="bee-relocation-sync-status" role="status" aria-live="polite"></p>
+<div id="bee-relocation-conflicts"></div>
+</details>
+</details>
+
   <label for="hivesCount">Liczba uli:</label>
   <input type="number" id="hivesCount" value="25" min="1" max="100"><br><br>
   <label for="honeyTotal">Zebrany miód (kg):</label>
@@ -3813,6 +3871,53 @@ try {
   });
 } catch (e) { console.warn("Nie można odczytać dodatkowych pasiek", e); }
 
+/* BEE APIARY RELOCATION PRO — isolated metadata, stable apiary IDs. */
+const beeRelocation = (() => {
+  const prefix='bee-apiary-relocation-v1:';
+  const idOk=id=>typeof id==='string' && /^pasieka_(?:user_)?\d+$/.test(id);
+  const pointOk=(lat,lon)=>(lat===null&&lon===null)||(typeof lat==='number'&&typeof lon==='number'&&Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180);
+  const nameOk=n=>typeof n==='string'&&n===n.trim()&&n.length>0&&n.length<=120&&!/[\u0000-\u001f\u007f]/.test(n);
+  const stampOk=t=>typeof t==='string'&&Number.isFinite(Date.parse(t))&&new Date(t).toISOString()===t;
+  const meta=a=>({name:a.name,lat:a.lat??null,lon:a.lon??null});
+  const validMeta=x=>x&&nameOk(x.name)&&pointOk(x.lat,x.lon);
+  const validRecord=r=>r===null||!!(r&&validMeta(r)&&(r.relocatedAt===null||stampOk(r.relocatedAt))&&Array.isArray(r.history)&&r.history.length>0&&r.history.length<=200&&r.history.every(h=>h&&stampOk(h.at)&&validMeta(h.from)&&validMeta(h.to)));
+  const equal=(a,b)=>JSON.stringify(a,(_k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v)===JSON.stringify(b,(_k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+  const key=id=>{if(!idOk(id))throw Error('Nieprawidłowy identyfikator pasieki.');return prefix+id;};
+  const parse=raw=>{if(raw===null)return {record:null,base:null,uid:null};const s=JSON.parse(raw);if(!s||!validRecord(s.record)||!validRecord(s.base)||(s.uid!==null&&(typeof s.uid!=='string'||!s.uid)))throw Error('Nieprawidłowy zapis danych pasieki — zachowano oryginał.');return s;};
+  const raw=id=>localStorage.getItem(key(id));
+  const read=id=>parse(raw(id));
+  const write=(id,state,expected)=>{if(raw(id)!==expected)throw Error('Dane zmieniły się w innym oknie. Otwórz edycję ponownie.');if(!validRecord(state.record)||!validRecord(state.base))throw Error('Nieprawidłowe dane pasieki.');localStorage.setItem(key(id),JSON.stringify(state));};
+  function cloneMeta(a){return {name:a.name,lat:a.lat,lon:a.lon};}
+  function apply(a,r){if(r)Object.assign(a,cloneMeta(r));}
+  function parseCoord(v){const s=String(v).trim().replace(',','.');if(!s)return null;if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s))throw Error('Wpisz poprawną liczbę dziesiętną GPS.');return Number(s);}
+  function proposed(a,name,latitude,longitude){
+    const m={name:String(name).trim(),lat:parseCoord(latitude),lon:parseCoord(longitude)};
+    if(!nameOk(m.name))throw Error('Podaj nazwę pasieki (1–120 znaków).');
+    if(!pointOk(m.lat,m.lon))throw Error('Podaj obie współrzędne: szerokość od −90 do 90, długość od −180 do 180.');
+    if(a.lat!=null&&m.lat===null)throw Error('Nie można przypadkowo usunąć zapisanej lokalizacji. Podaj nowe współrzędne lub pozostaw dotychczasowe.');
+    if(APIARIES.some(x=>x.id!==a.id&&x.name.toLocaleLowerCase('pl')===m.name.toLocaleLowerCase('pl')))throw Error('Inna pasieka ma już taką nazwę.');
+    return m;
+  }
+  function next(a,old,m,at=new Date().toISOString()){
+    const from=meta(a);if(equal(from,m))return null;
+    const history=old?.history||[];if(history.length>=200)throw Error('Historia ma 200 wpisów. Przed kolejną zmianą potrzebna jest archiwizacja.');
+    const moved=from.lat!==m.lat||from.lon!==m.lon;
+    return {...m,relocatedAt:moved?at:old?.relocatedAt??null,history:[...history,{at,from,to:m}]};
+  }
+  function stale(a,p){try{const t=read(a.id).record?.relocatedAt;return !!(t&&(!stampOk(p.apiaryLocationUpdated)||Date.parse(p.apiaryLocationUpdated)<Date.parse(t)));}catch(_){return true;}}
+  function decide(local,remote,base,known){
+    if(equal(local,remote))return 'same';
+    if(!known){if(local===null)return 'download';if(remote===null)return 'upload';return 'conflict';}
+    if(remote===null&&base!==null)return 'conflict'; // cloud deletion never erases a local relocation
+    if(equal(remote,base))return 'upload';
+    if(equal(local,base)&&remote!==null)return 'download';
+    return 'conflict';
+  }
+  // Existing backup/restore includes these localStorage keys automatically.
+  for(const a of APIARIES){try{apply(a,read(a.id).record);}catch(e){console.warn('BEE relocation:',e.message);}}
+  return {prefix,key,raw,read,parse,write,meta,apply,proposed,next,stale,validRecord,equal,decide,pointOk,idOk};
+})();
+
 // Stały przydział istniejących numerów. Nie zmienia numerów ani historii kart.
 const BEE_BORYS_NUMBERS = new Set([11,12,13,14,16,17,28]);
 function beeHiveBelongsHere(number, apiaryId = currentApiary?.id) {
@@ -3893,6 +3998,7 @@ function switchApiary(id) {
   if (typeof s6RefreshQrHiveOptions === "function") s6RefreshQrHiveOptions();
   if (typeof renderApiaryHiveMap === "function") renderApiaryHiveMap();
   if (typeof loadWeatherAndAssist === "function") loadWeatherAndAssist(true);
+  window.dispatchEvent(new Event("bee-apiary-selected"));
 }
 function showApiaryChooser() {
   const overlay = document.getElementById("bee-apiary-start");
@@ -4039,7 +4145,7 @@ function updateApiaryUI(distance){
     html = `
       <hr>
       🐝 <b>Aktywna pasieka:</b><br>
-      ${currentApiary.name}<br>
+      ${String(currentApiary.name).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]))}<br>
       📏 ${Number.isFinite(distance) ? distance.toFixed(2) + " km" : "wybrana ręcznie"}
     `;
 
@@ -4326,7 +4432,7 @@ function loadWeather5Days(force = false) {
     return old || i<0 ? null : {beeStatus:status,today:{wind:tw,rain,temp},forecast:daily};
   };
   const promise = (async()=>{
-    if(!apiary || !Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){if(weatherBox)weatherBox.textContent='Wybierz pasiekę z prawidłowymi współrzędnymi.';return null;}
+    if(!apiary || apiary.lat==null || apiary.lon==null || !Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){if(weatherBox)weatherBox.textContent='Wybierz pasiekę z prawidłowymi współrzędnymi.';return null;}
     let cached=null;try{cached=JSON.parse(localStorage.getItem(key)||'null');}catch(_){}
     if(valid(cached?.data)&&Number.isFinite(cached.at))render(cached.data,cached.at,true);
     else beeKeepCalendarPosition(()=>{if(weatherBox)weatherBox.textContent='Ładowanie pogody: '+apiary.name;if(forecastBox)forecastBox.textContent='';if(beeBox)beeBox.textContent='Oczekiwanie na pogodę';});
@@ -5745,6 +5851,7 @@ function renderHiveHistory() {
 // =========================
 let apiaryHiveMap = null;
 let apiaryHiveMapMarkers = {};
+let beeApiaryCenterMarker=null, beeApiaryMapGeneration=0;
 let apiaryMapLibraryLoading = false;
 
 function apiaryMapStatus(message) {
@@ -5803,19 +5910,25 @@ window.openHiveFromMap = openHiveFromMap;
 function renderApiaryHiveMap() {
   const list = document.getElementById("apiary-hive-map-list");
   if (!list) return;
-  const hives = getApiaryHivesWithGPS();
+  const generation=++beeApiaryMapGeneration, apiary=currentApiary;
+  const allHives = getApiaryHivesWithGPS();
+  const hives=allHives.filter(item=>item.profile.apiaryLat!=null&&item.profile.apiaryLon!=null&&beeRelocation.pointOk(Number(item.profile.apiaryLat),Number(item.profile.apiaryLon))&&!beeRelocation.stale(apiary,item.profile));
+  const stale=allHives.filter(item=>!hives.includes(item));
+  const center=apiary&&apiary.lat!=null&&apiary.lon!=null?[apiary.lat,apiary.lon]:null;
   list.textContent = "";
-  hives.forEach(item => {
+  allHives.forEach(item => {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.textContent = "🐝 Ul " + item.number;
+    btn.textContent = "🐝 Ul " + item.number + (stale.includes(item)?" · ⚠️ GPS do aktualizacji":"");
     btn.addEventListener("click", () => openHiveFromMap(item.number));
     list.appendChild(btn);
   });
   if (!hives.length) apiaryMapStatus("Brak zapisanych lokalizacji uli. Wybierz kartę ula i naciśnij „Zapisz GPS dla wybranego ula”.");
   else apiaryMapStatus("Zapisane lokalizacje: " + hives.length + ". Kliknij znacznik lub numer ula, aby otworzyć jego kartę.");
 
+  if(stale.length)apiaryMapStatus("⚠️ "+stale.length+" zapisanych pozycji uli wymaga aktualizacji po zmianie lokalizacji. Stary GPS zachowano w kartach, lecz nie pokazano jako bieżących znaczników.");
   loadApiaryMapLibrary(() => {
+    if(generation!==beeApiaryMapGeneration||apiary!==currentApiary)return;
     const mapEl = document.getElementById("apiary-hive-map");
     if (!mapEl || !window.L) return;
     if (!apiaryHiveMap) {
@@ -5826,7 +5939,9 @@ function renderApiaryHiveMap() {
     }
     Object.values(apiaryHiveMapMarkers).forEach(marker => apiaryHiveMap.removeLayer(marker));
     apiaryHiveMapMarkers = {};
+    if(beeApiaryCenterMarker){apiaryHiveMap.removeLayer(beeApiaryCenterMarker);beeApiaryCenterMarker=null;}
     const bounds = [];
+    if(center){beeApiaryCenterMarker=L.circleMarker(center,{radius:9,color:"#825600",fillColor:"#ffc107",fillOpacity:0.9}).addTo(apiaryHiveMap);const label=document.createElement("span");label.textContent="📍 "+apiary.name+" — lokalizacja pasieki";beeApiaryCenterMarker.bindPopup(label);bounds.push(center);}
     hives.forEach(item => {
       const lat = Number(item.profile.apiaryLat), lon = Number(item.profile.apiaryLon);
       const marker = L.marker([lat,lon]).addTo(apiaryHiveMap)
@@ -5836,6 +5951,7 @@ function renderApiaryHiveMap() {
     });
     if (bounds.length > 1) apiaryHiveMap.fitBounds(bounds,{padding:[25,25],maxZoom:17});
     else if (bounds.length === 1) apiaryHiveMap.setView(bounds[0],17);
+    else apiaryHiveMap.setView([52.1,19.4],6);
     setTimeout(() => apiaryHiveMap && apiaryHiveMap.invalidateSize(), 150);
   });
 }
@@ -5843,7 +5959,9 @@ function renderApiaryHiveMap() {
 function saveGPSForSelectedHive() {
   if (!navigator.geolocation) { apiaryMapStatus("Ta przeglądarka nie udostępnia GPS."); return; }
   apiaryMapStatus("Pobieram pozycję GPS dla ula " + selectedHiveNumber + "… Zezwól przeglądarce na dostęp do lokalizacji.");
+  const gpsApiaryId=currentApiary?.id, gpsHive=selectedHiveNumber;
   navigator.geolocation.getCurrentPosition(position => {
+    if(currentApiary?.id!==gpsApiaryId||selectedHiveNumber!==gpsHive){apiaryMapStatus("Zmieniono kartę lub pasiekę. Ponów zapis GPS.");return;}
     const profiles = getHiveProfiles();
     const profile = profiles[String(selectedHiveNumber)] || getHiveProfile(selectedHiveNumber);
     profile.number = selectedHiveNumber;
@@ -8307,5 +8425,102 @@ setTimeout(()=>{if(!window.beeExitPaused)run(true);},15000);setInterval(()=>{if(
  body.bee-android-menu.bee-has-fixed-bar {padding-bottom:90px!important;}
 }
 </style>
+<script id="bee-apiary-relocation-ui">
+/* BEE APIARY RELOCATION PRO — UI and independent, opt-in cloud sync. */
+(()=>{
+'use strict';
+const R=beeRelocation,$=id=>document.getElementById('bee-relocation-'+id);
+const autoKey='bee-apiary-relocation-auto-v1';
+let context=null,expected=null,busy=false,map=null,marker=null,gpsGeneration=0,openGeneration=0,autoTimer=null;
+const status=t=>{$('status').textContent=t;};
+const syncStatus=t=>{$('sync-status').textContent=t;};
+const format=m=>m.name+' · '+(m.lat===null?'brak GPS':m.lat.toFixed(6)+', '+m.lon.toFixed(6));
+const auto=()=>localStorage.getItem(autoKey)==='1';
+function lockUi(){for(const id of ['name','lat','lon','save','reset','gps','map-open','sync','auto'])$(id).disabled=busy||(['name','lat','lon','save','reset','gps','map-open'].includes(id)&&!context);}
+function history(a){const list=$('history');list.replaceChildren();if(!a)return;try{const h=R.read(a.id).record?.history||[];if(!h.length){list.textContent='Brak zmian.';return;}for(const row of [...h].reverse()){const p=document.createElement('p');p.textContent=new Date(row.at).toLocaleString('pl-PL')+'\n'+format(row.from)+' → '+format(row.to);list.append(p);}}catch(e){list.textContent=e.message;}}
+function closeMap(){openGeneration++;$('map').hidden=true;if(map){map.remove();map=null;marker=null;}}
+function fill(){gpsGeneration++;closeMap();const a=currentApiary;context=a?.id||null;expected=null;$('current').textContent=a?'Aktualnie: '+format(R.meta(a)):'Najpierw wybierz pasiekę.';for(const [id,v] of [['name',a?.name],['lat',a?.lat],['lon',a?.lon]])$(id).value=v??'';try{if(a)expected=R.raw(a.id);history(a);status('');}catch(e){status(e.message);}lockUi();}
+function refresh(id){
+  const a=APIARIES.find(x=>x.id===id);if(!a)return;
+  if(currentApiary?.id===id){
+    const button=document.getElementById('bee-change-apiary');if(button)button.textContent='🐝 Zmień pasiekę ('+a.name+')';
+    const box=document.getElementById('location-box');if(box?.dataset.gpsActive==='true'){const rawLat=localStorage.getItem('lastLat'),rawLon=localStorage.getItem('lastLon');if(rawLat!==null&&rawLon!==null)detectNearestApiary(Number(rawLat),Number(rawLon));else{delete box.dataset.gpsActive;updateApiaryUI(null);}}else updateApiaryUI(null);
+    if(typeof beeKeepCalendarPosition==='function')beeKeepCalendarPosition(()=>{beeDayRestore();updateSmartAssistant(null);});
+    renderApiaryHiveMap();loadWeatherAndAssist(true);
+  }
+  if(typeof beeRenderTasks==='function')beeRenderTasks();
+  if(!document.getElementById('bee-apiary-start')?.hidden)showApiaryChooser();
+  fill();
+}
+function locked(fn){if(navigator.locks)return navigator.locks.request('bee-apiary-relocation-v1',{ifAvailable:true},l=>{if(!l)throw Error('Edycja lub synchronizacja trwa w innym oknie.');return fn();});return fn();}
+async function backup(){if(typeof window.beeSafetyBackup!=='function'||!await window.beeSafetyBackup())throw Error('Brak zweryfikowanej kopii bezpieczeństwa. Zmiana wstrzymana. '+(window.beeSafetyBackupError||''));}
+async function save(e){
+  e.preventDefault();if(busy)return;
+  const a=APIARIES.find(x=>x.id===context);if(!a||currentApiary?.id!==context){status('Pasieka się zmieniła. Otwórz edycję ponownie.');return;}
+  let m,r,s,raw;
+  try{raw=R.raw(a.id);if(raw!==expected)throw Error('Dane zmieniły się. Anuluj edycję i spróbuj ponownie.');s=R.parse(raw);m=R.proposed(a,$('name').value,$('lat').value,$('lon').value);r=R.next(a,s.record,m);if(!r){status('Nie wprowadzono żadnych zmian.');return;}}catch(err){status(err.message);return;}
+  if(!confirm('Zapisać zmianę?\n'+format(R.meta(a))+'\n→ '+format(m)+'\nKarty i numery uli pozostaną bez zmian.'))return;
+  busy=true;lockUi();status('Tworzenie kopii bezpieczeństwa…');
+  try{await locked(async()=>{await backup();if(window.beeExitPaused||currentApiary?.id!==a.id||context!==a.id)throw Error('Zmieniono pasiekę lub rozpoczęto zamykanie aplikacji. Zapis anulowany.');R.write(a.id,{...s,record:r},raw);R.apply(a,r);});
+    try{refresh(a.id);status('Zapisano zmianę. Karty i numery uli pozostały bez zmian.');}catch(e){status('Zapisano dane, ale odświeżenie widoku nie powiodło się: '+e.message+'. Przeładuj stronę.');}
+    schedule(1500);
+  }catch(e){status('Nie zapisano zmiany: '+e.message);}finally{busy=false;lockUi();}
+}
+function setPoint(lat,lon){$('lat').value=String(Math.round(lat*1e6)/1e6);$('lon').value=String(Math.round(lon*1e6)/1e6);if(map){if(marker)marker.setLatLng([lat,lon]);else marker=L.marker([lat,lon]).addTo(map);}}
+$('gps').onclick=()=>{const gen=++gpsGeneration,id=context;if(!navigator.geolocation){status('GPS niedostępny w tej przeglądarce. Wpisz współrzędne ręcznie.');return;}status('Pobieranie GPS…');navigator.geolocation.getCurrentPosition(p=>{if(gen!==gpsGeneration||context!==id||busy)return;const {latitude,longitude,accuracy}=p.coords;if(!R.pointOk(latitude,longitude)||latitude===null){status('Nieprawidłowy GPS.');return;}setPoint(latitude,longitude);status('GPS wpisany do formularza'+(Number.isFinite(accuracy)?' (dokładność ok. '+Math.round(accuracy)+' m)':'')+'. Sprawdź i zapisz.');},e=>{if(gen===gpsGeneration&&context===id)status('GPS niedostępny: '+(e.message||'brak uprawnień')+'. Wpisz współrzędne ręcznie.');},{enableHighAccuracy:true,timeout:20000,maximumAge:0});};
+$('map-open').onclick=()=>{if(map){closeMap();return;}const gen=++openGeneration,id=context;$('map').hidden=false;status('Ładowanie mapy…');loadApiaryMapLibrary(()=>{if(gen!==openGeneration||id!==context||$('map').hidden)return;try{const a=APIARIES.find(x=>x.id===id),lat=a?.lat,lon=a?.lon,has=R.pointOk(lat,lon)&&lat!==null;map=L.map($('map')).setView(has?[lat,lon]:[52.1,19.4],has?14:6);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);if(has)marker=L.marker([lat,lon]).addTo(map);map.on('click',e=>{if(busy||id!==context)return;setPoint(e.latlng.lat,e.latlng.lng);status('Wybrano punkt. Sprawdź i zapisz współrzędne.');});setTimeout(()=>map?.invalidateSize(),100);status('Dotknij lub kliknij nowe miejsce na mapie.');}catch(e){closeMap();status('Mapa niedostępna. Wpisz GPS ręcznie.');}});setTimeout(()=>{if(gen===openGeneration&&!map){closeMap();status('Nie udało się załadować mapy. Wpisz GPS ręcznie.');}},12000);};
+$('form').addEventListener('submit',save);$('reset').onclick=fill;
+$('panel').addEventListener('toggle',()=>{if($('panel').open&&!busy)fill();else if(!$('panel').open)closeMap();});
+window.addEventListener('bee-apiary-selected',fill);
+window.addEventListener('storage',e=>{if(e.key?.startsWith(R.prefix)){const a=APIARIES.find(x=>R.key(x.id)===e.key);if(a&&e.newValue!==null){try{const r=R.read(a.id).record;if(r){R.apply(a,r);refresh(a.id);status('Dane odświeżono z innego okna.');}}catch(err){status(err.message);}}}else if(e.key===autoKey)$('auto').checked=auto();});
+/* The six existing engines are untouched. Metadata has its own opt-in path and lock. */
+async function connection(){
+  const {auth,db}=await window.beeFirebase.prepare();await auth.authStateReady();const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się do Firebase na to samo konto Google.');
+  window.beeV9.account(uid);window.beeV9.budget();
+  const fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);
+  const guard=()=>{if(auth.currentUser?.uid!==uid||window.beeExitPaused)throw Error('Zmieniono konto lub rozpoczęto wyjście.');};
+  const ref=id=>fs.doc(db,'users',uid,'apiaryRelocationV1',id);
+  return {uid,guard,ref,fs,db};
+}
+function remoteValue(s){if(!s.exists())return null;const d=s.data();if(d?.schema!==1||!d.record||!R.validRecord(d.record))throw Error('Nieprawidłowe dane nazwy/GPS w chmurze.');return d.record;}
+async function cloudLock(fn){if(window.beeSyncPro?.busy()||Object.values(window.beeExitModules||{}).some(m=>m.busy()))throw Error('Trwa dotychczasowa synchronizacja. Spróbuj później.');if(navigator.locks)return navigator.locks.request('bee-sync-pro',{ifAvailable:true},l=>{if(!l)throw Error('Synchronizacja zajęta. Spróbuj ponownie.');return fn();});return fn();}
+function conflict(a,c,raw,l,v){
+  const box=document.createElement('div'),p=document.createElement('p');p.textContent='⚠️ Konflikt: '+a.name+'\nLokalnie: '+(l?format(l):'brak zmian')+'\nChmura: '+(v?format(v):'brak wpisu')+'\nNic nie nadpisano.';box.append(p);
+  for(const [label,choice] of [['Zachowaj lokalną wersję','local'],['Pobierz wersję z chmury','remote']]){
+    if(choice==='local'&&!l||choice==='remote'&&!v)continue;
+    const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=async()=>{if(busy||!confirm('Zachować wybraną wersję? Obie wersje zostaną zachowane w kopii konfliktu.'))return;
+      busy=true;lockUi();try{await cloudLock(()=>locked(async()=>{c.guard();if(R.raw(a.id)!==raw)throw Error('Dane lokalne zmieniły się. Ponów synchronizację.');const chosen=choice==='local'?l:v;if(APIARIES.some(x=>x.id!==a.id&&x.name.toLocaleLowerCase('pl')===chosen.name.toLocaleLowerCase('pl')))throw Error('Inna pasieka ma już taką nazwę. Najpierw zmień jej nazwę.');
+        localStorage.setItem('bee-apiary-relocation-conflict:'+a.id+':'+crypto.randomUUID(),JSON.stringify({local:l,remote:v,at:new Date().toISOString()}));await backup();c.guard();
+        await c.fs.runTransaction(c.db,async tx=>{const s=await tx.get(c.ref(a.id));c.guard();if(!R.equal(remoteValue(s),v)||R.raw(a.id)!==raw)throw Error('Dane zmieniły się. Ponów synchronizację.');if(choice==='local')tx.set(c.ref(a.id),{schema:1,record:chosen});});
+        c.guard();R.write(a.id,{record:chosen,base:chosen,uid:c.uid},raw);R.apply(a,chosen);}));
+        box.remove();refresh(a.id);syncStatus('Konflikt rozwiązany. Zsynchronizuj drugie urządzenie.');
+      }catch(e){syncStatus(e.message);}finally{busy=false;lockUi();}
+    };box.append(b);
+  }$('conflicts').append(box);
+}
+function formDirty(){const a=APIARIES.find(x=>x.id===context);return !!a&&($('name').value!==String(a.name)||$('lat').value!==String(a.lat??'')||$('lon').value!==String(a.lon??''));}
+async function sync(automatic=false){
+  if(busy||window.beeExitPaused)return;
+  if(formDirty()){if(automatic)return;if(!confirm('Masz niezapisane zmiany. Odrzucić je przed synchronizacją?'))return;fill();}
+  if(!navigator.onLine){syncStatus('Offline — zmiany pozostają lokalnie.');return;}
+  busy=true;lockUi();syncStatus('Sprawdzanie nazw i GPS…');$('conflicts').replaceChildren();
+  let sent=0,received=0,same=0,conflicts=0;
+  try{await cloudLock(()=>locked(async()=>{const c=await connection();for(const a of APIARIES.filter(x=>R.idOk(x.id))){
+      c.guard();const raw=R.raw(a.id),s=R.parse(raw);if(s.uid&&s.uid!==c.uid)throw Error('Zapis synchronizacji należy do innego konta.');
+      const v=remoteValue(await c.fs.getDocFromServer(c.ref(a.id)));c.guard();if(R.raw(a.id)!==raw)throw Error('Dane lokalne zmieniły się. Ponów.');
+      const act=R.decide(s.record,v,s.base,s.uid===c.uid);
+      if(act==='same'){if(v&&(s.uid!==c.uid||!R.equal(s.base,v)))R.write(a.id,{record:v,base:v,uid:c.uid},raw);same++;continue;}
+      if(act==='conflict'||(act==='download'&&APIARIES.some(x=>x.id!==a.id&&x.name.toLocaleLowerCase('pl')===v.name.toLocaleLowerCase('pl')))){conflicts++;conflict(a,c,raw,s.record,v);continue;}
+      await backup();c.guard();
+      if(act==='upload'){if(!s.record)throw Error('Odmowa usunięcia rekordu chmurowego.');await c.fs.runTransaction(c.db,async tx=>{const d=await tx.get(c.ref(a.id));c.guard();if(R.raw(a.id)!==raw||!R.equal(remoteValue(d),v))throw Error('Dane zmieniły się. Ponów synchronizację.');tx.set(c.ref(a.id),{schema:1,record:s.record});});c.guard();R.write(a.id,{record:s.record,base:s.record,uid:c.uid},raw);sent++;}
+      else if(act==='download'){if(!v)throw Error('Brak danych chmurowych.');R.write(a.id,{record:v,base:v,uid:c.uid},raw);R.apply(a,v);refresh(a.id);received++;}
+    }}));syncStatus('Wysłano: '+sent+' · Pobrano: '+received+' · Zgodne: '+same+' · Konflikty: '+conflicts+(conflicts?' — wymagają decyzji.':' — zakończono.'));
+  }catch(e){syncStatus('Nie potwierdzono synchronizacji: '+e.message+' Dane lokalne pozostają zachowane.');}finally{busy=false;fill();}
+}
+function schedule(delay=0){if(!auto()||!navigator.onLine||document.hidden||window.beeExitPaused)return;clearTimeout(autoTimer);autoTimer=setTimeout(()=>{if(auto()&&!document.hidden)sync(true);},delay);}
+$('sync').onclick=()=>sync(false);$('auto').checked=auto();$('auto').onchange=()=>{if($('auto').checked&&!confirm('Włączyć testową synchronizację nazw i GPS? Używaj danych testowych i kopii.')){$('auto').checked=false;return;}localStorage.setItem(autoKey,$('auto').checked?'1':'0');if(auto())schedule();else clearTimeout(autoTimer);};
+setInterval(()=>schedule(),120000);window.addEventListener('online',()=>schedule());document.addEventListener('visibilitychange',()=>schedule());fill();if(auto())schedule(3000);
+})();
+</script>
 </body>
 </html>
