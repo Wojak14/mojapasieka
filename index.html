@@ -682,7 +682,23 @@ button[onclick^="saveNote("] {
     <h2>🐝 Wybierz pasiekę</h2>
     <p>Wybierz lokalizację przed rozpoczęciem pracy. Numery uli są wspólne dla wszystkich pasiek.</p>
     <div id="bee-apiary-choices"></div>
-    <button type="button" id="bee-add-apiary">➕ Dodaj pasiekę</button>
+    <div id="bee-apiary-actions">
+      <button type="button" id="bee-add-apiary">➕ Dodaj pasiekę</button>
+      <button type="button" id="bee-apiary-remove" aria-expanded="false" aria-controls="bee-apiary-remove-form">🗑️ Usuń pasiekę</button>
+    </div>
+    <div id="bee-apiary-remove-form" hidden>
+      <label for="bee-apiary-remove-select"><strong>Wybierz pasiekę do usunięcia z listy</strong></label>
+      <select id="bee-apiary-remove-select"></select>
+      <p>Pasieka trafi do archiwum. Wszystkie ule, numery i dane pozostaną zachowane. Przed zmianą zostanie wykonana kopia bezpieczeństwa.</p>
+      <button type="button" id="bee-apiary-remove-confirm">📦 Przenieś do archiwum</button>
+      <button type="button" id="bee-apiary-remove-cancel">Anuluj</button>
+    </div>
+    <details id="bee-apiary-archive">
+      <summary id="bee-apiary-archive-count">📦 Archiwum pasiek (0)</summary>
+      <p>Przywróć pasiekę na listę aktywnych. Archiwum działa lokalnie i nie usuwa danych z Firebase.</p>
+      <div id="bee-apiary-archived-list"></div>
+    </details>
+    <p id="bee-apiary-archive-status" role="status" aria-live="polite"></p>
   </div>
 </div>
 <button type="button" id="bee-change-apiary">🐝 Zmień pasiekę</button>
@@ -692,6 +708,22 @@ button[onclick^="saveNote("] {
 #bee-apiary-choices .bee-apiary-choice-row{display:flex;flex-direction:column;gap:4px;margin:9px 0 14px;}
 #bee-apiary-choices .bee-apiary-choice-row button{width:100%;box-sizing:border-box;min-height:44px;margin:0;}
 #bee-apiary-choices .bee-apiary-choice-edit{background:#fffaf0;color:#624a14;border:1px solid #d5b95e;font-size:14px;}
+
+#bee-apiary-start{box-sizing:border-box;align-items:flex-start;}
+.bee-apiary-dialog{width:min(100%,480px);box-sizing:border-box;margin:auto;max-height:calc(100dvh - 24px);overflow-y:auto;}
+#bee-apiary-actions{display:flex;flex-wrap:wrap;gap:8px;}
+#bee-apiary-actions button{flex:1 1 160px;min-height:44px;margin:0;}
+#bee-apiary-remove,#bee-apiary-remove-confirm{background:#fff1eb;color:#902c25;border:1px solid #d6a098;border-radius:9px;padding:12px;font-weight:bold;}
+#bee-apiary-remove:disabled,#bee-apiary-remove-confirm:disabled{opacity:.5;cursor:not-allowed;}
+#bee-apiary-remove-form{margin:12px 0;padding:12px;border:1px solid #d6a098;border-radius:9px;background:#fff7f2;}
+#bee-apiary-remove-form[hidden]{display:none!important;}
+#bee-apiary-remove-select{display:block;width:100%;box-sizing:border-box;min-height:44px;margin:10px 0;padding:8px;font-size:16px;}
+#bee-apiary-archive{margin-top:12px;border-top:1px solid #dfcf9e;padding-top:10px;}
+#bee-apiary-archive summary{cursor:pointer;font-weight:bold;padding:10px 0;}
+#bee-apiary-archive p,#bee-apiary-remove-form p{font-size:13px;line-height:1.4;}
+.bee-apiary-archived-row{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-bottom:1px solid #dfcf9e;}
+.bee-apiary-archived-row button{min-height:44px;background:#e8f4e3;border:1px solid #9bbd91;border-radius:8px;color:#24592b;padding:10px;font-weight:bold;}
+#bee-apiary-archive-status{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.4;font-size:14px;}
 </style>
 <!-- Dane GPS są wyświetlane wyłącznie w panelu lokalizacji przy pogodzie. -->
 
@@ -2213,9 +2245,17 @@ font-weight:bold;
   </div>
 
 <!-- PANEL PASIEKI — zachowane podstawowe ustawienia -->
-<div id="apiary-panel">
-  <h3>🛠 Panel pasieki</h3>
+<details id="apiary-panel">
+  <summary id="bee-apiary-panel-toggle"><span>🛠 Panel pasieki</span><span class="bee-apiary-panel-expand">▼ Rozwiń</span><span class="bee-apiary-panel-collapse">▲ Zwiń</span></summary>
 <style id="bee-relocation-style">
+/* Zwijany panel pasieki — wyłącznie warstwa interfejsu. */
+#apiary-panel{margin:12px 0;}
+#bee-apiary-panel-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;list-style:none;box-sizing:border-box;width:100%;min-height:48px;padding:12px 14px;background:#fff2ba;color:#302600;border:1px solid #cda42a;border-radius:8px;font-size:16px;font-weight:bold;cursor:pointer;}
+#bee-apiary-panel-toggle::-webkit-details-marker{display:none;}
+#bee-apiary-panel-toggle:focus-visible{outline:2px solid #6f5100;outline-offset:3px;}
+#apiary-panel:not([open]) > #bee-apiary-panel-toggle > .bee-apiary-panel-collapse,
+#apiary-panel[open] > #bee-apiary-panel-toggle > .bee-apiary-panel-expand{display:none;}
+
 #bee-relocation-panel { margin:12px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5;color:#302600; }
 #bee-relocation-panel summary { cursor:pointer;font-weight:bold;padding:10px 0; }
 #bee-relocation-panel label { display:block;margin:10px 0; }
@@ -2280,7 +2320,7 @@ font-weight:bold;
   <h4>📝 Notatki pasieki</h4>
   <textarea id="apiaryNotes" rows="4" style="width:100%;box-sizing:border-box;"></textarea>
   <button type="button" onclick="saveApiary()">💾 Zapisz pasiekę</button>
-</div>
+</details>
 
 <!-- KARTY RODZIN — lokalna baza, historia i połączenie z kalendarzem -->
 <section id="hive-management">
@@ -3981,10 +4021,74 @@ function allHiveNumbersExcept(exceptApiaryId) {
   return taken;
 }
 
+/* BEE APIARY ARCHIVE PRO — reversible local removal, no data keys deleted. */
+const beeApiaryArchive = (()=>{
+ const prefix='bee-apiary-archived-v1:';
+ const key=id=>{if(typeof id!=='string'||!/^pasieka_(?:user_)?\d+$/.test(id))throw Error('Nieprawidłowy identyfikator pasieki.');return prefix+id;};
+ const archived=id=>{try{return localStorage.getItem(key(id))!==null;}catch(_){return false;}};
+ const active=()=>APIARIES.filter(a=>!archived(a.id));
+ const inactive=()=>APIARIES.filter(a=>archived(a.id));
+ function validate(id,remove){const a=APIARIES.find(x=>x.id===id);if(!a)throw Error('Nie znaleziono pasieki.');key(id);if(archived(id)===remove)throw Error(remove?'Pasieka jest już w archiwum.':'Pasieka jest już aktywna.');if(remove&&active().length<=1)throw Error('Musi pozostać co najmniej jedna aktywna pasieka. Najpierw dodaj lub przywróć inną.');return a;}
+ async function change(id,remove){
+   validate(id,remove);
+   const job=async()=>{
+     validate(id,remove);
+     if(window.beeExitPaused)throw Error('Aplikacja jest zamykana.');
+     if(typeof window.beeSafetyBackup!=='function'||!await window.beeSafetyBackup())throw Error('Nie wykonano zweryfikowanej kopii bezpieczeństwa. Zmiana została anulowana.');
+     validate(id,remove);
+     if(window.beeExitPaused)throw Error('Aplikacja jest zamykana.');
+     if(remove)localStorage.setItem(key(id),new Date().toISOString());
+     else localStorage.removeItem(key(id));
+     return true;
+   };
+   return navigator.locks?navigator.locks.request('bee-apiary-relocation-v1',{ifAvailable:true},lock=>{if(!lock)throw Error('Trwa inna zmiana pasieki. Spróbuj ponownie.');return job();}):job();
+ }
+ return {prefix,archived,active,inactive,validate,change};
+})();
+window.beeIsApiaryArchived=beeApiaryArchive.archived;
+let beeApiaryArchiveBusy=false;
+function beeArchiveStatus(message){const e=document.getElementById('bee-apiary-archive-status');if(e)e.textContent=message;}
+function beeArchiveRefresh(){
+ const select=document.getElementById('bee-apiary-remove-select'),list=document.getElementById('bee-apiary-archived-list');
+ const active=beeApiaryArchive.active(),archived=beeApiaryArchive.inactive();
+ if(select){const old=select.value;select.replaceChildren();active.forEach(a=>{const o=document.createElement('option');o.value=a.id;o.textContent=a.name;select.append(o);});if(active.some(a=>a.id===old))select.value=old;else if(currentApiary&&active.some(a=>a.id===currentApiary.id))select.value=currentApiary.id;else if(active.length)select.value=active[0].id;select.disabled=beeApiaryArchiveBusy||active.length<=1;}
+ const save=document.getElementById('bee-apiary-remove-confirm');if(save)save.disabled=beeApiaryArchiveBusy||active.length<=1;
+ const remove=document.getElementById('bee-apiary-remove');if(remove){remove.disabled=beeApiaryArchiveBusy||active.length<=1;remove.title=active.length<=1?'Musi pozostać jedna aktywna pasieka. Dodaj lub przywróć inną.':'';}
+ const count=document.getElementById('bee-apiary-archive-count');if(count)count.textContent='📦 Archiwum pasiek ('+archived.length+')';
+ if(list){list.replaceChildren();if(!archived.length){const p=document.createElement('p');p.textContent='Brak pasiek w archiwum.';list.append(p);}for(const a of archived){const row=document.createElement('div');row.className='bee-apiary-archived-row';const label=document.createElement('strong');label.textContent=a.name;const restore=document.createElement('button');restore.type='button';restore.textContent='↩ Przywróć pasiekę';restore.disabled=beeApiaryArchiveBusy;restore.setAttribute('aria-label','Przywróć pasiekę: '+a.name);restore.addEventListener('click',()=>beeArchiveRequest(a.id,false));row.append(label,restore);list.append(row);}}
+ const add=document.getElementById('bee-add-apiary');if(add)add.disabled=beeApiaryArchiveBusy;
+}
+async function beeArchiveRequest(id,remove){
+ if(beeApiaryArchiveBusy)return;
+ let a;try{a=beeApiaryArchive.validate(id,remove);}catch(e){beeArchiveStatus(e.message);return;}
+ const message=remove?'Usunąć pasiekę „'+a.name+'” z listy aktywnych?\n\nPasieka trafi do archiwum. Wszystkie ule, numery, notatki, zadania, finanse i historia pozostaną zachowane. Przed zmianą zostanie wykonana kopia bezpieczeństwa.':'Przywrócić pasiekę „'+a.name+'” wraz z jej dotychczasowymi danymi?';
+ if(!confirm(message)){beeArchiveStatus('Anulowano. Nie zmieniono danych.');return;}
+ beeApiaryArchiveBusy=true;beeArchiveRefresh();beeArchiveStatus('Tworzenie kopii bezpieczeństwa…');
+ try{
+   await beeApiaryArchive.change(id,remove);
+   if(remove&&currentApiary?.id===id){
+     const fallback=beeApiaryArchive.active()[0];
+     if(fallback)switchApiary(fallback.id);
+   }
+   const form=document.getElementById('bee-apiary-remove-form');if(form)form.hidden=true;document.getElementById('bee-apiary-remove')?.setAttribute('aria-expanded','false');
+   showApiaryChooser();
+   if(typeof beeRenderTasks==='function')beeRenderTasks();
+   beeArchiveStatus(remove?'Pasieka „'+a.name+'” została przeniesiona do archiwum. Dane zachowano.':'Przywrócono pasiekę „'+a.name+'” na listę aktywnych.');
+ }catch(e){beeArchiveStatus('Nie wykonano zmiany: '+e.message);}finally{beeApiaryArchiveBusy=false;if(!document.getElementById('bee-apiary-start')?.hidden)showApiaryChooser();else beeArchiveRefresh();}
+}
+function beeArchiveInit(){
+ const btn=document.getElementById('bee-apiary-remove'),form=document.getElementById('bee-apiary-remove-form'),select=document.getElementById('bee-apiary-remove-select');
+ btn?.addEventListener('click',()=>{if(beeApiaryArchiveBusy)return;form.hidden=!form.hidden;btn.setAttribute('aria-expanded',String(!form.hidden));beeArchiveRefresh();if(!form.hidden)select?.focus();});
+ document.getElementById('bee-apiary-remove-cancel')?.addEventListener('click',()=>{if(beeApiaryArchiveBusy)return;form.hidden=true;btn.setAttribute('aria-expanded','false');beeArchiveStatus('');});
+ document.getElementById('bee-apiary-remove-confirm')?.addEventListener('click',()=>beeArchiveRequest(select.value,true));
+ window.addEventListener('storage',e=>{if(!e.key?.startsWith(beeApiaryArchive.prefix))return;if(currentApiary&&beeApiaryArchive.archived(currentApiary.id)){const next=beeApiaryArchive.active()[0];if(next)switchApiary(next.id);showApiaryChooser();}else if(!document.getElementById('bee-apiary-start')?.hidden)showApiaryChooser();else beeArchiveRefresh();});
+ beeArchiveRefresh();
+}
+
 function switchApiary(id) {
   if(window.beeCloseCalendarArchive) window.beeCloseCalendarArchive();
   const chosen = APIARIES.find(a => a.id === id);
-  if (!chosen) return;
+  if (!chosen||beeApiaryArchive.archived(id)) return;
   currentApiary = chosen;
   localStorage.setItem("bee-current-apiary-id", chosen.id);
   const overlay = document.getElementById("bee-apiary-start");
@@ -4021,22 +4125,26 @@ function showApiaryChooser() {
   const choices = document.getElementById("bee-apiary-choices");
   if (!overlay || !choices) return;
   choices.replaceChildren();
-  APIARIES.forEach(a => {
+  beeApiaryArchive.active().forEach(a => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.textContent = "🐝 " + a.name;
-    btn.addEventListener("click", () => switchApiary(a.id));
+    btn.disabled=beeApiaryArchiveBusy;
+    btn.addEventListener("click", () => {if(!beeApiaryArchiveBusy)switchApiary(a.id);});
     const row=document.createElement("div");row.className="bee-apiary-choice-row";
     const edit=document.createElement("button");edit.type="button";edit.className="bee-apiary-choice-edit";edit.textContent="✏️ Edytuj nazwę / GPS";edit.setAttribute("aria-label","Edytuj nazwę i GPS: "+a.name);
-    edit.addEventListener("click",()=>{switchApiary(a.id);beeOpenRelocationPanel();});
+    edit.disabled=beeApiaryArchiveBusy;
+    edit.addEventListener("click",()=>{if(!beeApiaryArchiveBusy&&!beeApiaryArchive.archived(a.id)){switchApiary(a.id);beeOpenRelocationPanel();}});
     row.append(btn,edit);choices.appendChild(row);
   });
+  beeArchiveRefresh();
   overlay.hidden = false;
 }
 function moveHiveToApiary() {
   if (!currentApiary) return;
   const number = Number(selectedHiveNumber);
-  const targets = APIARIES.filter(a => a.id !== currentApiary.id);
+  const targets = beeApiaryArchive.active().filter(a => a.id !== currentApiary.id);
+  if(!targets.length){alert("Brak innej aktywnej pasieki. Przywróć albo dodaj pasiekę.");return;}
   const answer = prompt("Przenieś ul " + number + " do pasieki:\n" + targets.map((a,i)=>(i+1)+". "+a.name).join("\n") + "\nPodaj numer z listy:");
   if (!answer) return;
   const target = targets[Number(answer)-1];
@@ -4069,7 +4177,9 @@ function initApiaryChooser() {
  document.getElementById("bee-relocation-quick")?.addEventListener("click",beeOpenRelocationPanel);
   document.getElementById("bee-change-apiary")?.addEventListener("click", showApiaryChooser);
   document.getElementById("bee-move-hive")?.addEventListener("click", moveHiveToApiary);
+  beeArchiveInit();
   document.getElementById("bee-add-apiary")?.addEventListener("click", () => {
+    if(beeApiaryArchiveBusy)return;
     const name = prompt("Nazwa nowej pasieki:")?.trim();
     if (!name) return;
     if (APIARIES.some(a => a.name.toLocaleLowerCase("pl") === name.toLocaleLowerCase("pl"))) { alert("Taka pasieka już istnieje."); return; }
@@ -4085,7 +4195,7 @@ function initApiaryChooser() {
 // Zapobiega to odczytowi rejestru finansowego z klucza "default" po odświeżeniu.
 try {
   const rememberedApiaryId = localStorage.getItem("bee-current-apiary-id");
-  currentApiary = APIARIES.find(apiary => apiary.id === rememberedApiaryId) || null;
+  currentApiary = beeApiaryArchive.active().find(apiary => apiary.id === rememberedApiaryId) || null;
 } catch (error) {
   console.warn("Nie udało się przywrócić ostatniej pasieki", error);
 }
@@ -4133,7 +4243,7 @@ function detectNearestApiary(lat, lon){
   } catch (_) {}
   // Nazwa zapasowa tylko w pobliżu wskazanego punktu gminy Nurzec-Stacja.
   if (!cachedName && getDistance(lat,lon,52.41987,23.09190) < 0.5) cachedName = "Nurzec-Stacja, gmina Nurzec-Stacja, województwo podlaskie";
-  const distances = APIARIES.filter(a => Number.isFinite(Number(a.lat)) && Number.isFinite(Number(a.lon)) && a.lat != null && a.lon != null)
+  const distances = beeApiaryArchive.active().filter(a => Number.isFinite(Number(a.lat)) && Number.isFinite(Number(a.lon)) && a.lat != null && a.lon != null)
     .map(a => ({name:a.name,km:getDistance(lat,lon,Number(a.lat),Number(a.lon))}));
   box.dataset.gpsActive = "true";
   box.replaceChildren();
@@ -6249,7 +6359,7 @@ function s6OpenScannedHive(raw){
  const match=/^BEE-HIVE:([1-9][0-9]{0,2})$/.exec(String(raw).trim());
  const n=match?Number(match[1]):0;
  if(n<1||n>100)throw Error("Nieprawidłowy kod QR ula.");
- const candidates=APIARIES.filter(a=>{
+ const candidates=beeApiaryArchive.active().filter(a=>{
   if(!beeHiveBelongsHere(n,a.id))return false;
   const deleted=JSON.parse(localStorage.getItem("bee-hive-deleted:"+a.id)||"[]");
   if(!Array.isArray(deleted)||deleted.map(Number).includes(n))return false;
@@ -6486,7 +6596,7 @@ async function save(e){
   try{raw=R.raw(a.id);if(raw!==expected)throw Error('Dane zmieniły się. Anuluj edycję i spróbuj ponownie.');s=R.parse(raw);m=R.proposed(a,$('name').value,$('lat').value,$('lon').value);r=R.next(a,s.record,m);if(!r){status('Nie wprowadzono żadnych zmian.');return;}}catch(err){status(err.message);return;}
   if(!confirm('Zapisać zmianę?\n'+format(R.meta(a))+'\n→ '+format(m)+'\nKarty i numery uli pozostaną bez zmian.'))return;
   busy=true;lockUi();status('Tworzenie kopii bezpieczeństwa…');
-  try{await locked(async()=>{await backup();if(window.beeExitPaused||currentApiary?.id!==a.id||context!==a.id)throw Error('Zmieniono pasiekę lub rozpoczęto zamykanie aplikacji. Zapis anulowany.');R.write(a.id,{...s,record:r},raw);R.apply(a,r);});
+  try{await locked(async()=>{await backup();if(window.beeExitPaused||beeApiaryArchive.archived(a.id)||currentApiary?.id!==a.id||context!==a.id)throw Error('Zmieniono pasiekę lub rozpoczęto zamykanie aplikacji. Zapis anulowany.');R.write(a.id,{...s,record:r},raw);R.apply(a,r);});
     try{refresh(a.id);status('Zapisano zmianę. Karty i numery uli pozostały bez zmian.');}catch(e){status('Zapisano dane, ale odświeżenie widoku nie powiodło się: '+e.message+'. Przeładuj stronę.');}
     schedule(1500);
   }catch(e){status('Nie zapisano zmiany: '+e.message);}finally{busy=false;lockUi();}
@@ -6766,7 +6876,7 @@ if ("serviceWorker" in navigator) {
  const apiary=()=>String((typeof currentApiary!=='undefined'&&currentApiary?.id)||'default');
  const key=(id=apiary())=> 'bee-tasks:'+id;
  const scopeKey='bee.ui.taskScope.v1';
- const taskApiaryName=id=> (typeof APIARIES!=='undefined'&&APIARIES.find(a=>a.id===id)?.name)||id;
+ const taskApiaryName=id=>((typeof APIARIES!=='undefined'&&APIARIES.find(a=>a.id===id)?.name)||id)+(window.beeIsApiaryArchived?.(id)?' (archiwum)':'');
  const ids=()=>Array.from(new Set([...(typeof APIARIES!=='undefined'?APIARIES.map(a=>String(a.id)):[]),apiary(),...Object.keys(localStorage).filter(k=>k.startsWith('bee-tasks:')).map(k=>k.slice(10))]));
  function scope(){return $('scope').value||'*';}
  function scopedRows(){return (scope()==='*'?ids():[scope()==='@'?apiary():scope()]).flatMap(id=>read(id).map(task=>({...task,sourceApiary:id})));}
