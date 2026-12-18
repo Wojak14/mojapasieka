@@ -695,8 +695,9 @@ button[onclick^="saveNote("] {
     </div>
     <details id="bee-apiary-archive">
       <summary id="bee-apiary-archive-count">📦 Archiwum pasiek (0)</summary>
-      <p>Przywróć pasiekę na listę aktywnych. Archiwum działa lokalnie i nie usuwa danych z Firebase.</p>
+      <p>Przywróć pasiekę na listę aktywnych lub usuń ją z archiwum. Zwykłe usunięcie zachowuje dane. Trwałe usunięcie kasuje dane przypisane do pasieki, z możliwością usunięcia także z Firebase. Wspólny kalendarz, aktualne zapasy magazynu i kopie bezpieczeństwa pozostają zachowane.</p>
       <div id="bee-apiary-archived-list"></div>
+      <details id="bee-apiary-purge-old" hidden><summary>Wcześniej usunięte z archiwum / operacje do dokończenia</summary><div id="bee-apiary-purge-list"></div></details>
     </details>
     <p id="bee-apiary-archive-status" role="status" aria-live="polite"></p>
   </div>
@@ -723,6 +724,9 @@ button[onclick^="saveNote("] {
 #bee-apiary-archive p,#bee-apiary-remove-form p{font-size:13px;line-height:1.4;}
 .bee-apiary-archived-row{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-bottom:1px solid #dfcf9e;}
 .bee-apiary-archived-row button{min-height:44px;background:#e8f4e3;border:1px solid #9bbd91;border-radius:8px;color:#24592b;padding:10px;font-weight:bold;}
+.bee-apiary-archived-row button.bee-apiary-archive-delete{background:#fff1eb;color:#902c25;border:1px solid #d6a098;}
+.bee-apiary-archived-row button.bee-apiary-permanent-delete{background:#a12922;color:#fff;border:1px solid #781c16;}
+.bee-apiary-archived-row button:disabled{opacity:.5;cursor:not-allowed;}
 #bee-apiary-archive-status{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.4;font-size:14px;}
 </style>
 <!-- Dane GPS są wyświetlane wyłącznie w panelu lokalizacji przy pogodzie. -->
@@ -3942,7 +3946,7 @@ const beeRelocation = (() => {
     if(!nameOk(m.name))throw Error('Podaj nazwę pasieki (1–120 znaków).');
     if(!pointOk(m.lat,m.lon))throw Error('Podaj obie współrzędne: szerokość od −90 do 90, długość od −180 do 180.');
     if(a.lat!=null&&m.lat===null)throw Error('Nie można przypadkowo usunąć zapisanej lokalizacji. Podaj nowe współrzędne lub pozostaw dotychczasowe.');
-    if(APIARIES.some(x=>x.id!==a.id&&x.name.toLocaleLowerCase('pl')===m.name.toLocaleLowerCase('pl')))throw Error('Inna pasieka ma już taką nazwę.');
+    if(APIARIES.some(x=>x.id!==a.id&&localStorage.getItem('bee-apiary-purge-v1:'+x.id)===null&&x.name.toLocaleLowerCase('pl')===m.name.toLocaleLowerCase('pl')))throw Error('Inna pasieka ma już taką nazwę.');
     return m;
   }
   function next(a,old,m,at=new Date().toISOString()){
@@ -3981,7 +3985,7 @@ function beeHiveBelongsHere(number, apiaryId = currentApiary?.id) {
 // Kopie oryginalnych danych zostają nienaruszone w kluczach zapasowych.
 function beeReconcileHiveOwnership() {
   const marker = "bee-hive-ownership-20261120-v1";
-  if (localStorage.getItem(marker) === "done") return;
+  if (localStorage.getItem(marker) === "done" || localStorage.getItem("bee-apiary-purge-v1:pasieka_1")!==null || localStorage.getItem("bee-apiary-purge-v1:pasieka_2")!==null) return;
   const k1 = "bee-hive-profiles:pasieka_1", k2 = "bee-hive-profiles:pasieka_2";
   const raw1 = localStorage.getItem(k1), raw2 = localStorage.getItem(k2);
   const p1 = JSON.parse(raw1 || "{}"), p2 = JSON.parse(raw2 || "{}");
@@ -4021,14 +4025,16 @@ function allHiveNumbersExcept(exceptApiaryId) {
   return taken;
 }
 
-/* BEE APIARY ARCHIVE PRO — reversible local removal, no data keys deleted. */
+/* BEE APIARY ARCHIVE PRO — local archive and confirmed removal from both lists; historical data retained. */
 const beeApiaryArchive = (()=>{
  const prefix='bee-apiary-archived-v1:';
  const key=id=>{if(typeof id!=='string'||!/^pasieka_(?:user_)?\d+$/.test(id))throw Error('Nieprawidłowy identyfikator pasieki.');return prefix+id;};
- const archived=id=>{try{return localStorage.getItem(key(id))!==null;}catch(_){return false;}};
+ const archived=id=>{try{return localStorage.getItem(key(id))!==null||localStorage.getItem('bee-apiary-purge-v1:'+id)!==null;}catch(_){return false;}};
+ // The existing archive key also stores the removal marker. Older archive timestamps remain valid.
+ const removed=id=>{try{return localStorage.getItem(key(id))?.startsWith('deleted:')===true||localStorage.getItem('bee-apiary-purge-v1:'+id)!==null;}catch(_){return false;}};
  const active=()=>APIARIES.filter(a=>!archived(a.id));
- const inactive=()=>APIARIES.filter(a=>archived(a.id));
- function validate(id,remove){const a=APIARIES.find(x=>x.id===id);if(!a)throw Error('Nie znaleziono pasieki.');key(id);if(archived(id)===remove)throw Error(remove?'Pasieka jest już w archiwum.':'Pasieka jest już aktywna.');if(remove&&active().length<=1)throw Error('Musi pozostać co najmniej jedna aktywna pasieka. Najpierw dodaj lub przywróć inną.');return a;}
+ const inactive=()=>APIARIES.filter(a=>archived(a.id)&&!removed(a.id));
+ function validate(id,remove){const a=APIARIES.find(x=>x.id===id);if(!a)throw Error('Nie znaleziono pasieki.');key(id);if(removed(id))throw Error('Pasieka została już usunięta z archiwum.');if(archived(id)===remove)throw Error(remove?'Pasieka jest już w archiwum.':'Pasieka jest już aktywna.');if(remove&&active().length<=1)throw Error('Musi pozostać co najmniej jedna aktywna pasieka. Najpierw dodaj lub przywróć inną.');return a;}
  async function change(id,remove){
    validate(id,remove);
    const job=async()=>{
@@ -4043,9 +4049,248 @@ const beeApiaryArchive = (()=>{
    };
    return navigator.locks?navigator.locks.request('bee-apiary-relocation-v1',{ifAvailable:true},lock=>{if(!lock)throw Error('Trwa inna zmiana pasieki. Spróbuj ponownie.');return job();}):job();
  }
- return {prefix,archived,active,inactive,validate,change};
+ function validateRemoval(id){
+   const a=APIARIES.find(x=>x.id===id);
+   if(!a)throw Error('Nie znaleziono pasieki.');
+   key(id);
+   if(removed(id))throw Error('Pasieka została już usunięta z archiwum.');
+   if(!archived(id))throw Error('Najpierw przenieś pasiekę do archiwum.');
+   if(currentApiary?.id===id)throw Error('Pasieka jest nadal wybrana. Wybierz inną pasiekę i spróbuj ponownie.');
+   return a;
+ }
+ async function deleteFromArchive(id){
+   validateRemoval(id);
+   const job=async()=>{
+     validateRemoval(id);
+     if(window.beeExitPaused)throw Error('Aplikacja jest zamykana.');
+     if(typeof window.beeSafetyBackup!=='function'||!await window.beeSafetyBackup())throw Error('Nie wykonano zweryfikowanej kopii bezpieczeństwa. Usuwanie anulowano.');
+     validateRemoval(id);
+     if(window.beeExitPaused)throw Error('Aplikacja jest zamykana.');
+     // Atomic marker update only: preserve the identifier and all historical records.
+     localStorage.setItem(key(id),'deleted:'+new Date().toISOString());
+     return true;
+   };
+   return navigator.locks?navigator.locks.request('bee-apiary-relocation-v1',{ifAvailable:true},lock=>{if(!lock)throw Error('Trwa inna zmiana pasieki. Spróbuj ponownie.');return job();}):job();
+ }
+ return {prefix,archived,removed,active,inactive,validate,change,validateRemoval,deleteFromArchive};
 })();
+/* BEE APIARY PERMANENT DELETE PRO — exact ownership, backup, durable progress and cloud deletion. */
+const beeApiaryPurge=(()=>{
+ const prefix='bee-apiary-purge-v1:', cloudPrefix='_apiary_purge_v1_', archivePrefix='bee-apiary-archived-v1:';
+ const idOk=id=>typeof id==='string'&&/^pasieka_(?:user_)?\d+$/.test(id);
+ const dateKey=(k,id)=>typeof k==='string'&&k.startsWith(id+'_')&&/^\d{2}\.\d{2}\.\d{4}$/.test(k.slice(id.length+1));
+ const scoped=['bee-apiary-settings','bee-hive-profiles','bee-hive-deleted','bee-hive-count','bee-finance-records','bee-tasks','bee-apiary-relocation-v1','bee-hive-backup-ownership'];
+ const sharedWarehouse='pasieka_1';
+ const markerKey=id=>{if(!idOk(id))throw Error('Nieprawidłowy identyfikator pasieki.');return prefix+id;};
+ const json=(raw,fallback)=>raw===null?fallback:JSON.parse(raw);
+ function record(id){return json(localStorage.getItem(markerKey(id)),null);}
+ function ids(){return Object.keys(localStorage).filter(k=>k.startsWith(prefix)&&idOk(k.slice(prefix.length))).map(k=>k.slice(prefix.length));}
+ const blocked=id=>idOk(id)&&record(id)!==null;
+ function keyId(k,v=null){
+   if(typeof k!=='string')return null;
+   if(/^bee-hive-owner:\d+$/.test(k))return idOk(v)?v:null;
+   const candidate=k.startsWith('voice-note:')?k.slice(11):k;
+   const m=candidate.match(/^(pasieka_(?:user_)?\d+)_\d{2}\.\d{2}\.\d{4}$/);if(m)return m[1];
+   const p=k.split(':');if(scoped.includes(p[0])&&p.length===2&&idOk(p[1]))return p[1];
+   if(/^bee-stage6-(inventory|movements)$/.test(p[0])&&p.length===2&&idOk(p[1])&&p[1]!==sharedWarehouse)return p[1];
+   return null;
+ }
+ const skipKey=(k,v)=>{const id=keyId(k,v);return !!id&&blocked(id);};
+ const match=(k,v,id)=>keyId(k,v)===id;
+ function isAux(k,v,id){
+   return k==='bee-finance-backup-v2:bee-finance-records:'+id||['bee-apiary-relocation-conflict:','bee-hive-conflict-backup:'].some(p=>k.startsWith(p+id+':'))||
+    k==='apiary-notes-'+id||k.startsWith('apiary-notes-'+id+':')||k.startsWith('apiary-notes-'+id+'_')||
+    /^bee-sync-conflict:\d+:/.test(k)&&match(k.replace(/^bee-sync-conflict:\d+:/,''),null,id)||
+    k.startsWith('bee-voice-v5-local-hidden:'+id+'_')||
+    k.startsWith('bee-voice-v3-delete:')&&dateKey(k.split(':').at(-1),id)||
+    k.startsWith('bee-wh-conflict-backup:')&&k.split(':')[2]===id&&id!==sharedWarehouse||
+    /^(bee-fin-conflict-backup|bee-task-conflict-backup):/.test(k)&&(()=>{const x=json(v,{});return match(x?.key,null,id);})();
+ }
+ function filterMoves(rows,id){
+   if(!Array.isArray(rows)||rows.some(x=>!x||typeof x!=='object'))throw Error('Nieprawidłowa historia wspólnego magazynu.');
+   return rows.filter(x=>x.apiary!==id);
+ }
+ function warehouseValue(value,id){
+   if(!value||!Array.isArray(value.inventory)||!Array.isArray(value.movements))throw Error('Nieprawidłowy zapis magazynu.');
+   const moves=filterMoves(value.movements,id);
+   return moves.length===value.movements.length?value:{...value,movements:moves};
+ }
+ function mapValue(raw,fn){
+   const o=json(raw,{});if(!o||Array.isArray(o)||typeof o!=='object')throw Error('Nieprawidłowa historia synchronizacji.');
+   const n={};for(const [k,v] of Object.entries(o)){const x=fn(k,v);if(x!==undefined)n[k]=x;}
+   return JSON.stringify(n);
+ }
+ function planLocal(id){
+   if(!idOk(id))throw Error('Nieprawidłowa pasieka.');
+   const changes=new Map();
+   const set=(k,v)=>{if(localStorage.getItem(k)!==v)changes.set(k,v);};
+   for(const k of Object.keys(localStorage)){
+     const v=localStorage.getItem(k);
+     if(match(k,v,id)||isAux(k,v,id)){set(k,null);continue;}
+     if(k==='bee-extra-apiaries'){
+       const arr=json(v,[]);if(!Array.isArray(arr))throw Error('Nieprawidłowa lista pasiek.');
+       if(arr.some(x=>x?.id===id))set(k,JSON.stringify(arr.filter(x=>x?.id!==id)));
+     }
+     if((k==='bee-current-apiary-id'||k==='bee.ui.taskScope.v1')&&v===id)set(k,null);
+     if(k==='bee-stage6-movements:'+sharedWarehouse){const old=json(v,[]),next=filterMoves(old,id);if(old.length!==next.length)set(k,JSON.stringify(next));}
+     if(k==='bee-live-sync:baseline'||k==='bee-hive-cloud:baseline-v1'||k.startsWith('bee-fin-sync-v6:')||k.startsWith('bee-task-sync-v8:')){
+       const nv=mapValue(v,(name,value)=>match(name,value,id)?undefined:value);if(nv!==v)set(k,nv);
+     }
+     if(k.startsWith('bee-wh-base-v7:')){
+       const nv=mapValue(v,(name,value)=>name===id&&id!==sharedWarehouse?undefined:name===sharedWarehouse?warehouseValue(value,id):value);if(nv!==v)set(k,nv);
+     }
+     // Conflict snapshots of the shared warehouse can contain movements of this apiary.
+     if(k.startsWith('bee-wh-conflict-backup:')&&k.split(':')[2]===sharedWarehouse){
+       const x=json(v,{}),n={...x};for(const field of ['local','cloud'])if(x[field])n[field]=warehouseValue(x[field],id);
+       const nv=JSON.stringify(n);if(nv!==v)set(k,nv);
+     }
+   }
+   return changes;
+ }
+ async function deleteVoice(id){
+   const db=await openVoiceNotesDb();
+   return new Promise((ok,no)=>{
+     const tx=db.transaction('voiceNotes','readwrite'), store=tx.objectStore('voiceNotes'),req=store.openCursor();let count=0;
+     req.onsuccess=()=>{const cursor=req.result;if(!cursor)return;if(dateKey(String(cursor.primaryKey),id)){cursor.delete();count++;}cursor.continue();};
+     req.onerror=()=>{try{tx.abort();}catch(_){}};
+     tx.oncomplete=()=>ok(count);tx.onabort=tx.onerror=()=>no(tx.error||Error('Nie udało się usunąć nagrań.'));
+   });
+ }
+ function writeMarker(id,state,scope,uid=null){localStorage.setItem(markerKey(id),JSON.stringify({state,scope,uid,at:new Date().toISOString()}));localStorage.setItem(archivePrefix+id,'deleted:'+new Date().toISOString());}
+ function checkActive(id){
+   if(currentApiary?.id===id){
+     const fallback=beeApiaryArchive.active().find(a=>a.id!==id);
+     if(!fallback)throw Error('Najpierw dodaj lub przywróć inną aktywną pasiekę.');
+     switchApiary(fallback.id);
+   }
+   if(!beeApiaryArchive.active().some(a=>a.id!==id))throw Error('Musi pozostać co najmniej jedna aktywna pasieka.');
+ }
+ async function applyLocal(id,scope,uid){
+   checkActive(id);
+   const plan=planLocal(id); // Validate data before changing any record.
+   writeMarker(id,'pending',scope,uid);
+   const before=new Map([...plan.keys()].map(k=>[k,localStorage.getItem(k)]));
+   try{
+     for(const [k,v] of plan){if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}
+   }catch(e){for(const [k,v] of before){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(_){}}throw e;}
+   const voices=await deleteVoice(id);
+   const final=planLocal(id);if(final.size)throw Error('Dane zmieniły się podczas usuwania. Ponów operację.');
+   writeMarker(id,scope==='cloud'?'complete':'local',scope,uid);
+   const i=APIARIES.findIndex(a=>a.id===id);if(i!==-1)APIARIES.splice(i,1);
+   return {keys:plan.size,voices};
+ }
+ const collectionNames=['syncKeys','hiveSyncKeys','voiceSyncV1','financeSyncV6','warehouseSyncV7','tasksSyncV8','apiaryRelocationV1'];
+ const col=(c,name)=>c.fs.collection(c.db,'users',c.uid,name);
+ const markerRef=(c,id)=>c.fs.doc(col(c,'hiveSyncKeys'),cloudPrefix+id);
+ function guard(c,allowExit=false){if(c.auth.currentUser?.uid!==c.uid||(!allowExit&&window.beeExitPaused))throw Error('Zmieniono konto lub rozpoczęto zamykanie aplikacji.');window.beeV9.budget();}
+ async function connection(){
+   if(!navigator.onLine)throw Error('Usunięcie z Firebase wymaga połączenia z internetem.');
+   const {auth,db}=await window.beeFirebase.prepare();await auth.authStateReady();
+   const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się na właściwe konto Google w panelu Firebase.');
+   window.beeV9.account(uid);
+   const fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);
+   return {auth,db,uid,fs};
+ }
+ function cloudMarkerValid(data,id){return data?.kind==='apiaryPurgeV1'&&data.id===id&&idOk(id)&&['pending','complete'].includes(data.state);}
+ async function cloudPlan(c,id){
+   const ops=[];
+   for(const name of collectionNames){
+     guard(c);
+     const snap=await c.fs.getDocsFromServer(col(c,name));
+     for(const d of snap.docs){
+       const v=d.data();let del=false,update=null;
+       if(name==='syncKeys'||name==='financeSyncV6'||name==='tasksSyncV8')del=match(v?.key,null,id);
+       else if(name==='hiveSyncKeys')del=match(v?.key,v?.value,id);
+       else if(name==='apiaryRelocationV1')del=d.id===id;
+       else if(name==='warehouseSyncV7'){
+         if(d.id===id&&id!==sharedWarehouse)del=true;
+         else if(d.id===sharedWarehouse){const next=warehouseValue(v.value,id);if(next!==v.value)update={value:next};}
+       }else if(name==='voiceSyncV1'&&dateKey(v?.key,id)){
+         // Firestore does not delete subcollections with their parent.
+         const parts=await c.fs.getDocsFromServer(c.fs.collection(d.ref,'parts'));
+         for(const part of parts.docs)ops.push({ref:part.ref,kind:'part',snapshot:null});
+         del=true;
+       }
+       if(del||update)ops.push({ref:d.ref,kind:del?'delete':'warehouse',snapshot:v,update});
+     }
+   }
+   return ops;
+ }
+ const canon=x=>JSON.stringify(x,(_k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+ async function writeCloudMarker(c,id,state){
+   guard(c);const ref=markerRef(c,id);
+   await c.fs.runTransaction(c.db,async tx=>{const s=await tx.get(ref);guard(c);if(s.exists()&&!cloudMarkerValid(s.data(),id))throw Error('Konflikt znacznika usunięcia.');tx.set(ref,{kind:'apiaryPurgeV1',id,state,at:new Date().toISOString()});});
+ }
+ async function purgeCloud(c,id,status,prepared=null){
+   guard(c);const initial=prepared||await cloudPlan(c,id); // All collections readable before the first destructive change.
+   await writeCloudMarker(c,id,'pending');
+   for(let i=0;i<initial.length;i+=8){
+     const batch=initial.slice(i,i+8);status('Firebase: usuwanie '+Math.min(i+batch.length,initial.length)+' / '+initial.length+' rekordów…');
+     await c.fs.runTransaction(c.db,async tx=>{
+       guard(c);const snapshots=[];for(const op of batch)snapshots.push(await tx.get(op.ref));
+       for(let j=0;j<batch.length;j++){
+         const op=batch[j],s=snapshots[j];if(!s.exists())continue;
+         if(op.kind==='warehouse'){const v=s.data();const next=warehouseValue(v.value,id);if(next!==v.value)tx.update(op.ref,{value:next});}
+         else {if(op.kind!=='part'&&canon(s.data())!==canon(op.snapshot))throw Error('Dane w Firebase zmieniły się. Ponów usuwanie.');tx.delete(op.ref);}
+       }
+     });
+   }
+   const remaining=await cloudPlan(c,id);if(remaining.length)throw Error('W Firebase pozostały rekordy. Zamknij aplikację na drugim urządzeniu i ponów usuwanie.');
+   await writeCloudMarker(c,id,'complete');
+   return initial.length;
+ }
+ let checking=false;
+ async function syncCheck(fs,auth,db,uid){
+   if(window.beeApiaryPurgeBusy)throw Error('Trwa trwałe usuwanie pasieki.');
+   const c={fs,auth,db,uid};guard(c,true);
+   const snap=await fs.getDocsFromServer(fs.query(col(c,'hiveSyncKeys'),fs.where('kind','==','apiaryPurgeV1')));
+   const markers=snap.docs.map(d=>d.data());
+   for(const m of markers){
+     if(!cloudMarkerValid(m,m.id))throw Error('Nieprawidłowy znacznik usunięcia pasieki.');
+     if(m.state==='pending')throw Error('Trwa usuwanie pasieki '+m.id+' w Firebase. Dokończ je w Archiwum pasiek na urządzeniu, z którego je rozpoczęto.');
+     if(record(m.id)?.state==='complete'&&record(m.id)?.uid===uid&&!planLocal(m.id).size)continue;
+     if(checking)throw Error('Trwa aktualizacja usuniętych pasiek.');
+     checking=true;
+     try{
+       if(window.beeExitPaused)throw Error('Najpierw zastosuj usunięcie pasieki po ponownym uruchomieniu.');
+       checkActive(m.id);
+       if(!await window.beeSafetyBackup())throw Error('Brak kopii przed zastosowaniem usunięcia z Firebase.');
+       guard(c);await applyLocal(m.id,'cloud',uid);if(!document.getElementById('bee-apiary-start')?.hidden)showApiaryChooser();else beeArchiveRefresh();if(typeof beeRenderTasks==='function')beeRenderTasks();
+     }finally{checking=false;}
+   }
+   if(ids().some(id=>record(id)?.state==='pending'))throw Error('Dokończ trwałe usuwanie w Archiwum pasiek przed synchronizacją.');
+ }
+ async function execute(id,scope,status){
+   const old=record(id);
+   if(!old&&(!APIARIES.some(a=>a.id===id)||!beeApiaryArchive.archived(id)))throw Error('Najpierw przenieś pasiekę do archiwum.');
+   if(old?.state==='complete')throw Error('Pasieka została już trwale usunięta.');
+   if(old?.state==='pending'&&old.scope!==scope)throw Error('Dokończ operację w wybranym wcześniej zakresie.');
+   checkActive(id);
+   const job=async()=>{
+     if(window.beeExitPaused)throw Error('Aplikacja jest zamykana.');
+     if(window.beeSyncPro?.busy()||Object.values(window.beeExitModules||{}).some(m=>m.busy()))throw Error('Trwa synchronizacja. Spróbuj po jej zakończeniu.');
+     planLocal(id);
+     const cloud=scope==='cloud'?await connection():null;
+     if(old?.uid&&cloud&&old.uid!==cloud.uid)throw Error('Dokończ usuwanie na tym samym koncie Firebase.');
+     const prepared=cloud?await cloudPlan(cloud,id):null;
+     status('Tworzenie zweryfikowanej kopii bezpieczeństwa…');
+     if(!await window.beeSafetyBackup())throw Error('Nie wykonano kopii bezpieczeństwa — usuwanie anulowano.');
+     if(window.beeExitPaused)throw Error('Aplikacja jest zamykana.');
+     checkActive(id);planLocal(id);writeMarker(id,'pending',scope,cloud?.uid||null);
+     let remote=0;if(cloud)remote=await purgeCloud(cloud,id,status,prepared);
+     status('Usuwanie lokalnych danych…');
+     const result=await applyLocal(id,scope,cloud?.uid||null);
+     return {...result,remote};
+   };
+   const lock=(name,fn)=>navigator.locks?navigator.locks.request(name,{ifAvailable:true},l=>{if(!l)throw Error('Inna operacja trwa w drugim oknie. Spróbuj ponownie.');return fn();}):fn();
+   return lock('bee-sync-pro',()=>lock('bee-apiary-relocation-v1',job));
+ }
+ return {record,ids,blocked,skipKey,keyId,dateKey,planLocal,warehouseValue,filterMoves,cloudPlan,purgeCloud,syncCheck,execute};
+})();
+window.beeApiaryPurge=beeApiaryPurge;
+
 window.beeIsApiaryArchived=beeApiaryArchive.archived;
+window.beeIsApiaryRemoved=beeApiaryArchive.removed;
 let beeApiaryArchiveBusy=false;
 function beeArchiveStatus(message){const e=document.getElementById('bee-apiary-archive-status');if(e)e.textContent=message;}
 function beeArchiveRefresh(){
@@ -4055,7 +4300,18 @@ function beeArchiveRefresh(){
  const save=document.getElementById('bee-apiary-remove-confirm');if(save)save.disabled=beeApiaryArchiveBusy||active.length<=1;
  const remove=document.getElementById('bee-apiary-remove');if(remove){remove.disabled=beeApiaryArchiveBusy||active.length<=1;remove.title=active.length<=1?'Musi pozostać jedna aktywna pasieka. Dodaj lub przywróć inną.':'';}
  const count=document.getElementById('bee-apiary-archive-count');if(count)count.textContent='📦 Archiwum pasiek ('+archived.length+')';
- if(list){list.replaceChildren();if(!archived.length){const p=document.createElement('p');p.textContent='Brak pasiek w archiwum.';list.append(p);}for(const a of archived){const row=document.createElement('div');row.className='bee-apiary-archived-row';const label=document.createElement('strong');label.textContent=a.name;const restore=document.createElement('button');restore.type='button';restore.textContent='↩ Przywróć pasiekę';restore.disabled=beeApiaryArchiveBusy;restore.setAttribute('aria-label','Przywróć pasiekę: '+a.name);restore.addEventListener('click',()=>beeArchiveRequest(a.id,false));row.append(label,restore);list.append(row);}}
+ if(list){list.replaceChildren();if(!archived.length){const p=document.createElement('p');p.textContent='Brak pasiek w archiwum.';list.append(p);}for(const a of archived){const row=document.createElement('div');row.className='bee-apiary-archived-row';const label=document.createElement('strong');label.textContent=a.name;const restore=document.createElement('button');restore.type='button';restore.textContent='↩ Przywróć pasiekę';restore.disabled=beeApiaryArchiveBusy;restore.setAttribute('aria-label','Przywróć pasiekę: '+a.name);restore.addEventListener('click',()=>beeArchiveRequest(a.id,false));const del=document.createElement('button');del.type='button';del.className='bee-apiary-archive-delete';del.textContent='🗑️ Usuń pasiekę z archiwum';del.disabled=beeApiaryArchiveBusy;del.setAttribute('aria-label','Usuń pasiekę z archiwum: '+a.name);del.addEventListener('click',()=>beeArchiveDeleteRequest(a.id));row.append(label,restore,del,beePermanentButton(a.id,a.name));list.append(row);}}
+ const old=document.getElementById('bee-apiary-purge-old'),oldList=document.getElementById('bee-apiary-purge-list');
+ if(old&&oldList){
+   oldList.replaceChildren();
+   const ids=new Set([...APIARIES.filter(a=>beeApiaryArchive.removed(a.id)&&!beeApiaryPurge.blocked(a.id)).map(a=>a.id),...beeApiaryPurge.ids().filter(id=>beeApiaryPurge.record(id)?.state!=='complete')]);
+   for(const id of ids){
+     const a=APIARIES.find(x=>x.id===id),name=a?.name||id,record=beeApiaryPurge.record(id),row=document.createElement('div'),label=document.createElement('strong');
+     row.className='bee-apiary-archived-row';label.textContent=name+(record?.state==='pending'?' — usuwanie do dokończenia':record?.state==='local'?' — usunięta lokalnie':'');
+     row.append(label,beePermanentButton(id,name,record));oldList.append(row);
+   }
+   old.hidden=!ids.size;
+ }
  const add=document.getElementById('bee-add-apiary');if(add)add.disabled=beeApiaryArchiveBusy;
 }
 async function beeArchiveRequest(id,remove){
@@ -4076,12 +4332,50 @@ async function beeArchiveRequest(id,remove){
    beeArchiveStatus(remove?'Pasieka „'+a.name+'” została przeniesiona do archiwum. Dane zachowano.':'Przywrócono pasiekę „'+a.name+'” na listę aktywnych.');
  }catch(e){beeArchiveStatus('Nie wykonano zmiany: '+e.message);}finally{beeApiaryArchiveBusy=false;if(!document.getElementById('bee-apiary-start')?.hidden)showApiaryChooser();else beeArchiveRefresh();}
 }
+async function beeArchiveDeleteRequest(id){
+ if(beeApiaryArchiveBusy)return;
+ let a;try{a=beeApiaryArchive.validateRemoval(id);}catch(e){beeArchiveStatus(e.message);return;}
+ if(!confirm('Usunąć pasiekę „'+a.name+'” z archiwum?\n\nNie będzie już widoczna na liście aktywnych ani w archiwum. Nie będzie można przywrócić jej przyciskiem w archiwum. Dane uli, notatki, zadania, finanse i historia pozostaną zachowane. Usunięcie dotyczy tylko tego urządzenia. Przed zmianą zostanie wykonana kopia bezpieczeństwa.')){beeArchiveStatus('Anulowano. Nie zmieniono danych.');return;}
+ beeApiaryArchiveBusy=true;showApiaryChooser();beeArchiveStatus('Tworzenie kopii bezpieczeństwa…');
+ try{
+   await beeApiaryArchive.deleteFromArchive(id);
+   if(typeof beeRenderTasks==='function')beeRenderTasks();
+   beeArchiveStatus('Pasieka „'+a.name+'” została usunięta z archiwum. Dane zachowano.');
+ }catch(e){beeArchiveStatus('Nie wykonano zmiany: '+e.message);}finally{beeApiaryArchiveBusy=false;if(!document.getElementById('bee-apiary-start')?.hidden)showApiaryChooser();else beeArchiveRefresh();}
+}
+function beePermanentButton(id,name,record=null){
+ const button=document.createElement('button');button.type='button';button.className='bee-apiary-permanent-delete';
+ button.textContent=record?.state==='pending'?'⚠️ Ponów trwałe usuwanie':record?.state==='local'?'☁️ Usuń również z Firebase':'🗑️ Trwale usuń pasiekę i dane';
+ button.disabled=beeApiaryArchiveBusy;button.setAttribute('aria-label',button.textContent+': '+name);
+ button.addEventListener('click',()=>beePermanentRequest(id,name));return button;
+}
+async function beePermanentRequest(id,name){
+ if(beeApiaryArchiveBusy)return;
+ const old=beeApiaryPurge.record(id),a=APIARIES.find(x=>x.id===id);
+ if(!old&&(!a||!beeApiaryArchive.archived(id))){beeArchiveStatus('Najpierw przenieś pasiekę do archiwum.');return;}
+ const linked=!!localStorage.getItem('bee-v9-owner');
+ const required=old?.state==='pending'?old.scope:old?.state==='local'||linked?'cloud':null;
+ const instructions=required==='cloud'?'Wpisz USUŃ WSZĘDZIE, aby usunąć dane lokalne i dane w Firebase.':required==='local'?'Wpisz USUŃ LOKALNIE, aby dokończyć usuwanie lokalne.':'Wpisz USUŃ WSZĘDZIE (lokalnie i Firebase) albo USUŃ LOKALNIE (tylko na tym urządzeniu, bez Firebase).';
+ const answer=prompt('TRWAŁE USUWANIE PASIEKI „'+name+'”\n\nUsunięte zostaną karty i historia uli, zadania, finanse, przypisane notatki i nagrania, ustawienia, GPS oraz przypisane operacje magazynowe. Wspólny kalendarz i stan magazynu pozostają bez zmian. Kopia bezpieczeństwa sprzed usunięcia pozostanie dostępna.\n\nPrzed usunięciem z Firebase zamknij starsze wersje aplikacji na pozostałych urządzeniach.\n\n'+instructions);
+ const scope=answer==='USUŃ WSZĘDZIE'?'cloud':answer==='USUŃ LOKALNIE'?'local':null;
+ if(!scope||(required&&required!==scope)){beeArchiveStatus('Anulowano. Nie zmieniono danych.');return;}
+ if(!confirm('Ostatecznie potwierdź trwałe usunięcie pasieki „'+name+'” '+(scope==='cloud'?'z tego urządzenia oraz Firebase':'z tego urządzenia')+'.')){beeArchiveStatus('Anulowano. Nie zmieniono danych.');return;}
+ beeApiaryArchiveBusy=true;window.beeApiaryPurgeBusy=true;showApiaryChooser();beeArchiveStatus('Sprawdzanie danych…');
+ try{
+   const r=await beeApiaryPurge.execute(id,scope,beeArchiveStatus);
+   if(typeof beeRenderTasks==='function')beeRenderTasks();
+   for(const fn of [window.beeRefreshSyncedNotes,window.beeFeedingRender]){try{if(typeof fn==='function')fn([]);}catch(_){}}
+   try{s6Render();stage5Render();updateMarkers();}catch(e){console.warn(e);}
+   beeArchiveStatus('Trwale usunięto pasiekę „'+name+'”. '+(scope==='cloud'?'Firebase: potwierdzono brak przypisanych rekordów. ':'Usunięto tylko lokalnie. ')+'Klucze lokalne: '+r.keys+'; nagrania: '+r.voices+'. Kopia bezpieczeństwa zachowana.');
+ }catch(e){beeArchiveStatus('Usuwanie nie zostało zakończone: '+e.message+(beeApiaryPurge.record(id)?.state==='pending'?' Użyj przycisku ponowienia w Archiwum pasiek.':''));}
+ finally{window.beeApiaryPurgeBusy=false;beeApiaryArchiveBusy=false;showApiaryChooser();}
+}
 function beeArchiveInit(){
  const btn=document.getElementById('bee-apiary-remove'),form=document.getElementById('bee-apiary-remove-form'),select=document.getElementById('bee-apiary-remove-select');
  btn?.addEventListener('click',()=>{if(beeApiaryArchiveBusy)return;form.hidden=!form.hidden;btn.setAttribute('aria-expanded',String(!form.hidden));beeArchiveRefresh();if(!form.hidden)select?.focus();});
  document.getElementById('bee-apiary-remove-cancel')?.addEventListener('click',()=>{if(beeApiaryArchiveBusy)return;form.hidden=true;btn.setAttribute('aria-expanded','false');beeArchiveStatus('');});
  document.getElementById('bee-apiary-remove-confirm')?.addEventListener('click',()=>beeArchiveRequest(select.value,true));
- window.addEventListener('storage',e=>{if(!e.key?.startsWith(beeApiaryArchive.prefix))return;if(currentApiary&&beeApiaryArchive.archived(currentApiary.id)){const next=beeApiaryArchive.active()[0];if(next)switchApiary(next.id);showApiaryChooser();}else if(!document.getElementById('bee-apiary-start')?.hidden)showApiaryChooser();else beeArchiveRefresh();});
+ window.addEventListener('storage',e=>{if(!e.key?.startsWith(beeApiaryArchive.prefix)&&!e.key?.startsWith('bee-apiary-purge-v1:'))return;if(currentApiary&&beeApiaryArchive.archived(currentApiary.id)){const next=beeApiaryArchive.active()[0];if(next)switchApiary(next.id);showApiaryChooser();}else if(!document.getElementById('bee-apiary-start')?.hidden)showApiaryChooser();else beeArchiveRefresh();});
  beeArchiveRefresh();
 }
 
@@ -4182,7 +4476,7 @@ function initApiaryChooser() {
     if(beeApiaryArchiveBusy)return;
     const name = prompt("Nazwa nowej pasieki:")?.trim();
     if (!name) return;
-    if (APIARIES.some(a => a.name.toLocaleLowerCase("pl") === name.toLocaleLowerCase("pl"))) { alert("Taka pasieka już istnieje."); return; }
+    if (APIARIES.some(a => !beeApiaryPurge.blocked(a.id)&&a.name.toLocaleLowerCase("pl") === name.toLocaleLowerCase("pl"))) { alert("Taka pasieka już istnieje."); return; }
     const a = {id:"pasieka_user_" + Date.now(),name,lat:null,lon:null};
     APIARIES.push(a);
     localStorage.setItem("bee-extra-apiaries",JSON.stringify(APIARIES.filter(x => x.id.startsWith("pasieka_user_"))));
@@ -6199,7 +6493,7 @@ function stage5FinanceKey(){
 // Nie usuwamy oryginałów; kopie są przechowywane w localStorage.
 function stage5MigrateLegacyFinance(){
   const marker = "bee-finance-migration-borys-v2";
-  if (localStorage.getItem(marker) === "done") return;
+  if (localStorage.getItem(marker) === "done" || localStorage.getItem("bee-apiary-purge-v1:pasieka_2")!==null) return;
   const destination = "bee-finance-records:pasieka_2";
   const sources = ["bee-finance-records:default", destination];
   const all = new Map();
@@ -6615,7 +6909,7 @@ async function connection(){
   const fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);
   const guard=()=>{if(auth.currentUser?.uid!==uid||window.beeExitPaused)throw Error('Zmieniono konto lub rozpoczęto wyjście.');};
   const ref=id=>fs.doc(db,'users',uid,'apiaryRelocationV1',id);
-  return {uid,guard,ref,fs,db};
+  return {uid,guard,ref,fs,db,auth};
 }
 function remoteValue(s){if(!s.exists())return null;const d=s.data();if(d?.schema!==1||!d.record||!R.validRecord(d.record))throw Error('Nieprawidłowe dane nazwy/GPS w chmurze.');return d.record;}
 async function cloudLock(fn){if(window.beeSyncPro?.busy()||Object.values(window.beeExitModules||{}).some(m=>m.busy()))throw Error('Trwa dotychczasowa synchronizacja. Spróbuj później.');if(navigator.locks)return navigator.locks.request('bee-sync-pro',{ifAvailable:true},l=>{if(!l)throw Error('Synchronizacja zajęta. Spróbuj ponownie.');return fn();});return fn();}
@@ -6624,7 +6918,7 @@ function conflict(a,c,raw,l,v){
   for(const [label,choice] of [['Zachowaj lokalną wersję','local'],['Pobierz wersję z chmury','remote']]){
     if(choice==='local'&&!l||choice==='remote'&&!v)continue;
     const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=async()=>{if(busy||!confirm('Zachować wybraną wersję? Obie wersje zostaną zachowane w kopii konfliktu.'))return;
-      busy=true;lockUi();try{await cloudLock(()=>locked(async()=>{c.guard();if(R.raw(a.id)!==raw)throw Error('Dane lokalne zmieniły się. Ponów synchronizację.');const chosen=choice==='local'?l:v;if(APIARIES.some(x=>x.id!==a.id&&x.name.toLocaleLowerCase('pl')===chosen.name.toLocaleLowerCase('pl')))throw Error('Inna pasieka ma już taką nazwę. Najpierw zmień jej nazwę.');
+      if(window.beeApiaryPurgeBusy||beeApiaryPurge.blocked(a.id))return;busy=true;lockUi();try{await cloudLock(()=>locked(async()=>{c.guard();await beeApiaryPurge.syncCheck(c.fs,c.auth,c.db,c.uid);if(beeApiaryPurge.blocked(a.id))throw Error('Pasieka została trwale usunięta.');if(R.raw(a.id)!==raw)throw Error('Dane lokalne zmieniły się. Ponów synchronizację.');const chosen=choice==='local'?l:v;if(APIARIES.some(x=>x.id!==a.id&&!beeApiaryPurge.blocked(x.id)&&x.name.toLocaleLowerCase('pl')===chosen.name.toLocaleLowerCase('pl')))throw Error('Inna pasieka ma już taką nazwę. Najpierw zmień jej nazwę.');
         localStorage.setItem('bee-apiary-relocation-conflict:'+a.id+':'+crypto.randomUUID(),JSON.stringify({local:l,remote:v,at:new Date().toISOString()}));await backup();c.guard();
         await c.fs.runTransaction(c.db,async tx=>{const s=await tx.get(c.ref(a.id));c.guard();if(!R.equal(remoteValue(s),v)||R.raw(a.id)!==raw)throw Error('Dane zmieniły się. Ponów synchronizację.');if(choice==='local')tx.set(c.ref(a.id),{schema:1,record:chosen});});
         c.guard();R.write(a.id,{record:chosen,base:chosen,uid:c.uid},raw);R.apply(a,chosen);}));
@@ -6635,17 +6929,17 @@ function conflict(a,c,raw,l,v){
 }
 function formDirty(){const a=APIARIES.find(x=>x.id===context);return !!a&&($('name').value!==String(a.name)||$('lat').value!==String(a.lat??'')||$('lon').value!==String(a.lon??''));}
 async function sync(automatic=false){
-  if(busy||window.beeExitPaused)return;
+  if(busy||window.beeExitPaused||window.beeApiaryPurgeBusy)return;
   if(formDirty()){if(automatic)return;if(!confirm('Masz niezapisane zmiany. Odrzucić je przed synchronizacją?'))return;fill();}
   if(!navigator.onLine){syncStatus('Offline — zmiany pozostają lokalnie.');return;}
   busy=true;lockUi();syncStatus('Sprawdzanie nazw i GPS…');$('conflicts').replaceChildren();
   let sent=0,received=0,same=0,conflicts=0;
-  try{await cloudLock(()=>locked(async()=>{const c=await connection();for(const a of APIARIES.filter(x=>R.idOk(x.id))){
+  try{await cloudLock(()=>locked(async()=>{const c=await connection();await beeApiaryPurge.syncCheck(c.fs,c.auth,c.db,c.uid);for(const a of APIARIES.filter(x=>R.idOk(x.id)&&!beeApiaryPurge.blocked(x.id))){
       c.guard();const raw=R.raw(a.id),s=R.parse(raw);if(s.uid&&s.uid!==c.uid)throw Error('Zapis synchronizacji należy do innego konta.');
       const v=remoteValue(await c.fs.getDocFromServer(c.ref(a.id)));c.guard();if(R.raw(a.id)!==raw)throw Error('Dane lokalne zmieniły się. Ponów.');
       const act=R.decide(s.record,v,s.base,s.uid===c.uid);
       if(act==='same'){if(v&&(s.uid!==c.uid||!R.equal(s.base,v)))R.write(a.id,{record:v,base:v,uid:c.uid},raw);same++;continue;}
-      if(act==='conflict'||(act==='download'&&APIARIES.some(x=>x.id!==a.id&&x.name.toLocaleLowerCase('pl')===v.name.toLocaleLowerCase('pl')))){conflicts++;conflict(a,c,raw,s.record,v);continue;}
+      if(act==='conflict'||(act==='download'&&APIARIES.some(x=>x.id!==a.id&&!beeApiaryPurge.blocked(x.id)&&x.name.toLocaleLowerCase('pl')===v.name.toLocaleLowerCase('pl')))){conflicts++;conflict(a,c,raw,s.record,v);continue;}
       await backup();c.guard();
       if(act==='upload'){if(!s.record)throw Error('Odmowa usunięcia rekordu chmurowego.');await c.fs.runTransaction(c.db,async tx=>{const d=await tx.get(c.ref(a.id));c.guard();if(R.raw(a.id)!==raw||!R.equal(remoteValue(d),v))throw Error('Dane zmieniły się. Ponów synchronizację.');tx.set(c.ref(a.id),{schema:1,record:s.record});});c.guard();R.write(a.id,{record:s.record,base:s.record,uid:c.uid},raw);sent++;}
       else if(act==='download'){if(!v)throw Error('Brak danych chmurowych.');R.write(a.id,{record:v,base:v,uid:c.uid},raw);R.apply(a,v);refresh(a.id);received++;}
@@ -6876,15 +7170,15 @@ if ("serviceWorker" in navigator) {
  const apiary=()=>String((typeof currentApiary!=='undefined'&&currentApiary?.id)||'default');
  const key=(id=apiary())=> 'bee-tasks:'+id;
  const scopeKey='bee.ui.taskScope.v1';
- const taskApiaryName=id=>((typeof APIARIES!=='undefined'&&APIARIES.find(a=>a.id===id)?.name)||id)+(window.beeIsApiaryArchived?.(id)?' (archiwum)':'');
- const ids=()=>Array.from(new Set([...(typeof APIARIES!=='undefined'?APIARIES.map(a=>String(a.id)):[]),apiary(),...Object.keys(localStorage).filter(k=>k.startsWith('bee-tasks:')).map(k=>k.slice(10))]));
+ const taskApiaryName=id=>((typeof APIARIES!=='undefined'&&APIARIES.find(a=>a.id===id)?.name)||id)+(window.beeIsApiaryRemoved?.(id)?' (usunięta z archiwum)':window.beeIsApiaryArchived?.(id)?' (archiwum)':'');
+ const ids=()=>Array.from(new Set([...(typeof APIARIES!=='undefined'?APIARIES.map(a=>String(a.id)):[]),apiary(),...Object.keys(localStorage).filter(k=>k.startsWith('bee-tasks:')).map(k=>k.slice(10))])).filter(id=>!window.beeApiaryPurge?.blocked(id));
  function scope(){return $('scope').value||'*';}
  function scopedRows(){return (scope()==='*'?ids():[scope()==='@'?apiary():scope()]).flatMap(id=>read(id).map(task=>({...task,sourceApiary:id})));}
  function refreshScope(){const el=$('scope');let old=el.value; if(!old)old=localStorage.getItem(scopeKey)||'*';el.replaceChildren(new Option('Wszystkie pasieki','*'),new Option('Aktualna pasieka','@'));ids().forEach(id=>el.add(new Option(taskApiaryName(id),id)));el.value=[...el.options].some(o=>o.value===old)?old:'*';$('context').textContent='Zapis zadania: '+taskApiaryName(editingApiary||apiary());}
 
  const msg=t=>{if($('status'))$('status').textContent=t;};
  function read(id=apiary()){try{const v=JSON.parse(localStorage.getItem(key(id))||'[]');return Array.isArray(v)?v:[];}catch(e){msg('Nie można odczytać zadań: '+e.message);return [];}}
- function write(rows,id=apiary()){const raw=localStorage.getItem(key(id));if(raw!==null&&!Array.isArray(JSON.parse(raw)))throw Error('Nieprawidłowa lista źródłowa');localStorage.setItem(key(id),JSON.stringify(rows));window.dispatchEvent(new Event('bee-tasks-changed'));}
+ function write(rows,id=apiary()){if(window.beeApiaryPurge?.blocked(id))throw Error('Pasieka została trwale usunięta.');const raw=localStorage.getItem(key(id));if(raw!==null&&!Array.isArray(JSON.parse(raw)))throw Error('Nieprawidłowa lista źródłowa');localStorage.setItem(key(id),JSON.stringify(rows));window.dispatchEvent(new Event('bee-tasks-changed'));}
  const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
  function reset(){editing=null;editingApiary=null;editingSnapshot=null;$('title').value='';$('date').value=today();$('hive').value='';$('priority').value='normalny';$('notes').value='';$('save').textContent='➕ Dodaj zadanie';$('cancel').hidden=true;}
  function refreshHives(){
@@ -7844,7 +8138,7 @@ window.beeSyncPro=(()=>{
  function render(){const e=document.getElementById('bee-sync-pro-report');if(e)e.textContent=device+' | '+(navigator.onLine?'Online':'Offline')+'\nOczekujące próby: '+Object.keys(read(pendingKey,{})).join(', ')+'\n'+read(key,[]).slice(0,12).map(x=>x.time+' '+x.module+': '+x.result).join('\n');}
  function mark(n,result){put(key,[{time:new Date().toISOString(),module:n,result},...read(key,[])].slice(0,30));render();}
  function enqueue(n){const p=read(pendingKey,{});p[n]={...p[n],time:Date.now(),attempts:p[n]?.attempts||0,token:crypto.randomUUID()};put(pendingKey,p);return p[n].token;}
- async function execute(n,fn){const existing=read(pendingKey,{})[n];const token=!active&&existing?.token?existing.token:enqueue(n);if(active||Object.values(window.beeExitModules||{}).some(m=>m.busy()))return false;active=true;const work=async()=>{try{if(!navigator.onLine)return false;const queued=read(pendingKey,{});if(queued[n]?.token===token){queued[n].attempts++;put(pendingKey,queued);}window.beeV9.budget();if(!await window.beeSafetyBackup())throw Error('Brak zweryfikowanej kopii przed synchronizacją');const result=await fn();if(!await window.beeSafetyBackup())throw Error('Brak kopii po synchronizacji');if(!result?.ok){mark(n,result?.conflicts?'Konflikty — wymagają sprawdzenia':'Brak potwierdzenia modułu');return false;}const p=read(pendingKey,{});if(p[n]?.token===token)delete p[n];put(pendingKey,p);mark(n,'Potwierdzono zakończenie modułu');return true;}catch(e){mark(n,'Wstrzymano: '+e.message);return false;}};try{return await (navigator.locks?navigator.locks.request('bee-sync-pro',{ifAvailable:true},lock=>lock?work():false):work());}catch(e){mark(n,'Błąd blokady: '+e.message);return false;}finally{active=false;render();}}
+ async function execute(n,fn){if(window.beeApiaryPurgeBusy)return false;const existing=read(pendingKey,{})[n];const token=!active&&existing?.token?existing.token:enqueue(n);if(active||Object.values(window.beeExitModules||{}).some(m=>m.busy()))return false;active=true;const work=async()=>{try{if(!navigator.onLine)return false;const queued=read(pendingKey,{});if(queued[n]?.token===token){queued[n].attempts++;put(pendingKey,queued);}window.beeV9.budget();if(!await window.beeSafetyBackup())throw Error('Brak zweryfikowanej kopii przed synchronizacją');const result=await fn();if(!await window.beeSafetyBackup())throw Error('Brak kopii po synchronizacji');if(!result?.ok){mark(n,result?.conflicts?'Konflikty — wymagają sprawdzenia':'Brak potwierdzenia modułu');return false;}const p=read(pendingKey,{});if(p[n]?.token===token)delete p[n];put(pendingKey,p);mark(n,'Potwierdzono zakończenie modułu');return true;}catch(e){mark(n,'Wstrzymano: '+e.message);return false;}};try{return await (navigator.locks?navigator.locks.request('bee-sync-pro',{ifAvailable:true},lock=>lock?work():false):work());}catch(e){mark(n,'Błąd blokady: '+e.message);return false;}finally{active=false;render();}}
  async function runAll(){if(all||active)return;all=true;const btn=document.getElementById('bee-sync-pro-all');if(btn)btn.disabled=true;try{for(const [n,m] of Object.entries(window.beeExitModules||{})){if(window.beeExitPaused)break;enqueue(n);try{await m.manual();}catch(e){mark(n,'Błąd modułu: '+e.message);}}}finally{all=false;if(btn)btn.disabled=false;render();}}
  async function retry(){if(all||active||window.beeExitPaused||document.hidden||!navigator.onLine)return;all=true;try{for(const n of Object.keys(read(pendingKey,{}))){const m=window.beeExitModules[n];if(m&&!window.beeExitPaused){try{await m.manual();}catch(e){mark(n,'Błąd ponowienia: '+e.message);}}}}finally{all=false;render();}}
  setInterval(retry,120000);window.addEventListener('online',retry);
@@ -7898,7 +8192,7 @@ const refreshNotes=keys=>{
 const capture=()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(noteKey(k))o[k]=localStorage.getItem(k);}return o;};
 const digest=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,"0")).join("");
 const baseline={};try{const old=JSON.parse(localStorage.getItem(BASE)||"{}");for(const [k,v] of Object.entries(old))if(noteKey(k)&&typeof v==="string")baseline[k]=v;}catch(_){}
-const persist=()=>{let stored={};try{stored=JSON.parse(localStorage.getItem(BASE)||"{}");}catch(_){}Object.assign(stored,baseline);localStorage.setItem(BASE,JSON.stringify(stored));};
+const persist=()=>{let stored={};try{stored=JSON.parse(localStorage.getItem(BASE)||"{}");}catch(_){}Object.assign(stored,baseline);for(const [k,v] of Object.entries(stored))if(window.beeApiaryPurge?.skipKey(k,v)){delete stored[k];delete baseline[k];}localStorage.setItem(BASE,JSON.stringify(stored));};
 let db,auth,fs,busy=false,running=false,timer=null,conflicts=[],lastAttempt=0;
 let unsubscribe=null, liveCloud=null, liveUid=null, pending=false, retryAt=0, lastLocal="", listenerGeneration=0, listenerStarted=0;
 function stopLive(){listenerGeneration++;if(unsubscribe)unsubscribe();unsubscribe=null;liveCloud=null;liveUid=null;}
@@ -7944,13 +8238,14 @@ function displayConflicts(){
  if(conflicts.length>60){const p=document.createElement("p");p.textContent="Pokazano pierwsze 60 konfliktów. Rozwiąż je, aby zobaczyć pozostałe.";section.append(p);}
 }
 async function resolve(c,mode){
- if(busy)return;
+ if(busy||window.beeApiaryPurgeBusy||window.beeApiaryPurge?.skipKey(c.key,c.local)||window.beeApiaryPurge?.skipKey(c.key,c.remote))return;
  const message=mode==="local"?"Zastąpić notatkę w Firebase wersją z TEGO urządzenia dla "+c.key+"? Druga wersja zostanie nadpisana w chmurze.":"Zastąpić notatkę na TYM urządzeniu wersją z Firebase dla "+c.key+"?";
  if(!confirm(message+"\n\nNajpierw zachowaj kopie zapasowe JSON obu urządzeń."))return;
  busy=true;
  try{
-  localStorage.setItem("bee-sync-conflict:"+Date.now()+":"+c.key,JSON.stringify({local:c.local,cloud:c.remote}));if(!await window.beeSafetyBackup())throw Error("Brak zweryfikowanej kopii konfliktu");
   await setup();const user=auth.currentUser;if(!user)throw Error("Brak zalogowanego użytkownika Google.");
+   await window.beeApiaryPurge?.syncCheck(fs,auth,db,user.uid);if(window.beeApiaryPurge?.skipKey(c.key,c.local)||window.beeApiaryPurge?.skipKey(c.key,c.remote))throw Error("Pasieka została trwale usunięta.");
+   localStorage.setItem("bee-sync-conflict:"+Date.now()+":"+c.key,JSON.stringify({local:c.local,cloud:c.remote}));if(!await window.beeSafetyBackup())throw Error("Brak zweryfikowanej kopii konfliktu");
   const ref=fs.doc(db,"users",user.uid,"syncKeys","k_"+await digest(c.key));
   const currentLocal=localStorage.getItem(c.key);
   if(currentLocal!==c.local)throw Error("Notatka lokalna zmieniła się od ostatniego odczytu. Synchronizuj ponownie.");
@@ -7981,7 +8276,7 @@ async function syncCore(manual=false){
  try{
   await setup();const user=auth.currentUser;
   if(!user){retryAt=Date.now()+120000;say("Zaloguj się na to samo konto Google na obu urządzeniach.");return;}
-  window.beeV9.account(user.uid);window.beeV9.check();const col=fs.collection(db,"users",user.uid,"syncKeys");
+  window.beeV9.account(user.uid);await window.beeApiaryPurge?.syncCheck(fs,auth,db,user.uid);window.beeV9.check();const col=fs.collection(db,"users",user.uid,"syncKeys");
   let cloud;
   if(!manual){listen(user);if(liveCloud===null){say("Oczekiwanie na aktualne dane Firebase…");return;}cloud=new Map(liveCloud);}
   else {
@@ -8001,7 +8296,7 @@ async function syncCore(manual=false){
   if(auth.currentUser?.uid!==user.uid||!running)throw Error("Synchronizacja przerwana — zmiana konta lub wyłączenie.");
   const local=capture();lastLocal=JSON.stringify(local);let uploaded=0,downloaded=0,unchanged=0;conflicts=[];
   for(const k of new Set([...Object.keys(local),...cloud.keys()])){
-   const lv=own(local,k)?local[k]:null,rv=cloud.has(k)?cloud.get(k):null;
+   const lv=own(local,k)?local[k]:null,rv=cloud.has(k)?cloud.get(k):null;if(window.beeApiaryPurge?.skipKey(k,lv)||window.beeApiaryPurge?.skipKey(k,rv))continue;
    if(auth.currentUser?.uid!==user.uid||!running)throw Error("Synchronizacja przerwana.");
    if(localStorage.getItem(k)!==lv){pending=true;continue;}
    const hasBase=own(baseline,k),bv=hasBase?baseline[k]:null;
@@ -8076,7 +8371,7 @@ const valid=k=>/^bee-hive-(?:profiles|deleted|count):(?:pasieka_\d+|default)$/.t
 const getLocal=()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(valid(k))o[k]=localStorage.getItem(k);}return o;};
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 let baseline={};try{const v=JSON.parse(localStorage.getItem(BASE)||"{}");if(v&&typeof v==="object")for(const [k,x] of Object.entries(v))if(valid(k)&&typeof x==="string")baseline[k]=x;}catch(_){}
-const persist=()=>localStorage.setItem(BASE,JSON.stringify(baseline));
+const persist=()=>{for(const [k,v] of Object.entries(baseline))if(window.beeApiaryPurge?.skipKey(k,v))delete baseline[k];localStorage.setItem(BASE,JSON.stringify(baseline));};
 const digest=async x=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(x))),v=>v.toString(16).padStart(2,"0")).join("");
 let db,auth,fs,busy=false,conflicts=[];
 async function setup(){
@@ -8141,12 +8436,13 @@ document.addEventListener("input",e=>{if(e.target.closest?.("#hive-editor"))dirt
 // A saved profile change is detected by the polling loop; do not reload an active editor.
 function safeRefresh(){if(!editing())refresh();else pending=true;}
 async function resolve(c,mode){
- if(busy)return;
+ if(busy||window.beeApiaryPurgeBusy||window.beeApiaryPurge?.skipKey(c.key,c.local)||window.beeApiaryPurge?.skipKey(c.key,c.remote))return;
  if(!confirm("Rozwiązać konflikt "+c.key+" wybierając: "+(mode==="local"?"TO URZĄDZENIE":"FIREBASE")+"?\n\nTa operacja zastąpi jedną wersję danych. Wykonaj wcześniej kopie JSON na OBU urządzeniach."))return;
  busy=true;
  try{
-  localStorage.setItem("bee-sync-conflict:"+Date.now()+":"+c.key,JSON.stringify({local:c.local,cloud:c.remote}));if(!await window.beeSafetyBackup())throw Error("Brak zweryfikowanej kopii konfliktu");
   await setup();const user=auth.currentUser;if(!user)throw Error("Zaloguj się przez Google.");
+   await window.beeApiaryPurge?.syncCheck(fs,auth,db,user.uid);if(window.beeApiaryPurge?.skipKey(c.key,c.local)||window.beeApiaryPurge?.skipKey(c.key,c.remote))throw Error("Pasieka została trwale usunięta.");
+   localStorage.setItem("bee-sync-conflict:"+Date.now()+":"+c.key,JSON.stringify({local:c.local,cloud:c.remote}));if(!await window.beeSafetyBackup())throw Error("Brak zweryfikowanej kopii konfliktu");
   if(localStorage.getItem(c.key)!==c.local)throw Error("Dane lokalne zmieniły się. Synchronizuj ponownie.");
   const ref=fs.doc(db,"users",user.uid,"hiveSyncKeys","k_"+await digest(c.key));
   if(mode==="local"){
@@ -8174,7 +8470,7 @@ async function syncCore(automatic=false){
  busy=true;status.textContent="Sprawdzanie kart uli w Firebase…";
  try{
   await setup();const user=auth.currentUser;if(!user)throw Error("Zaloguj się przez Google w panelu Firebase.");
-  window.beeV9.account(user.uid);window.beeV9.check();const col=fs.collection(db,"users",user.uid,"hiveSyncKeys");
+  window.beeV9.account(user.uid);await window.beeApiaryPurge?.syncCheck(fs,auth,db,user.uid);window.beeV9.check();const col=fs.collection(db,"users",user.uid,"hiveSyncKeys");
   const cloud=new Map();let cursor=null;
   if(automatic){const snap=await window.beeV9.collectionRead(fs,auth,col,true,enabled);if(snap.size>6000)throw Error("Zbyt dużo danych kart.");snap.forEach(d=>{const v=d.data();if(valid(v.key)&&typeof v.value==="string")cloud.set(v.key,v.value);});}else for(let page=0;page<20;page++){
    let q=fs.query(col,fs.orderBy(fs.documentId()),fs.limit(300));
@@ -8186,7 +8482,7 @@ async function syncCore(automatic=false){
   }
   const local=getLocal();let sent=0,received=0,same=0;conflicts=[];
   for(const k of new Set([...Object.keys(local),...cloud.keys()])){
-   const lv=own(local,k)?local[k]:null,rv=cloud.has(k)?cloud.get(k):null,bv=own(baseline,k)?baseline[k]:null;
+   const lv=own(local,k)?local[k]:null,rv=cloud.has(k)?cloud.get(k):null,bv=own(baseline,k)?baseline[k]:null;if(window.beeApiaryPurge?.skipKey(k,lv)||window.beeApiaryPurge?.skipKey(k,rv))continue;
    if(localStorage.getItem(k)!==lv||editing())throw Error("Dane lokalne zmieniły się podczas synchronizacji.");
    if(lv===rv){if(lv!==null)baseline[k]=lv;same++;continue;}
    if(lv===null&&rv!==null){
@@ -8305,15 +8601,15 @@ async function runCore(resolve=false,automatic=false){
  const fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);
  const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');};
  if(!window.beeVoiceSyncLocal)throw Error('Moduł nagrań nie został zainicjalizowany. Odśwież aplikację.');
- const localDb=await window.beeVoiceSyncLocal.open();const local=new Map((await read(localDb)).map(r=>[r.key,r]));
- window.beeV9.account(uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'voiceSyncV1');const remote=new Map();
+ const localDb=await window.beeVoiceSyncLocal.open();
+ window.beeV9.account(uid);await window.beeApiaryPurge?.syncCheck(fs,auth,db,uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'voiceSyncV1');const local=new Map((await read(localDb)).map(r=>[r.key,r]));const remote=new Map();
  if(sender)localStorage.setItem('bee-voice-v3-uid',uid);
  for(const d of (await window.beeV9.collectionRead(fs,auth,col,automatic,()=>true)).docs){const m=d.data();if(valid(m.key)&&d.id===await keyHash(m.key))remote.set(m.key,m);}
  const deleted=new Map();
  if(sender)for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i),prefix=journal+uid+':';if(k.startsWith(prefix))deleted.set(k.slice(prefix.length),localStorage.getItem(k));}
  for(const key of new Set([...local.keys(),...remote.keys(),...deleted.keys()])){
  guard();status.textContent=report()+'\nSprawdzanie: '+key;
- if(!valid(key)){skipped++;continue;}
+ if(window.beeApiaryPurge?.skipKey(key,null))continue;if(!valid(key)){skipped++;continue;}
  const l=local.get(key),r=remote.get(key),id=await keyHash(key),ref=fs.doc(col,id);
  if(l&&(!(l.blob instanceof Blob)||!l.blob.size||l.blob.size>MAX)){skipped++;details.push(key+': nieobsługiwany rozmiar nagrania');continue;}
  const digest=l?await hash(await l.blob.arrayBuffer()):null;
@@ -8381,14 +8677,14 @@ async function sync(resolve=false,automaticMode=false){return window.beeSyncPro.
 async function syncCore(resolve=false,automaticMode=false){if(busy||!navigator.onLine)return;busy=true;button.disabled=true;document.getElementById("fin-sync-resolve").disabled=true;try{
 if(!db){({auth,db}=await window.beeFirebase.prepare());fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);}await auth.authStateReady();const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się do Firebase.');
 const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');};
-const baseKey='bee-fin-sync-v6:'+uid,base=JSON.parse(localStorage.getItem(baseKey)||'{}');
-window.beeV9.account(uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'financeSyncV6');const snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled);guard();const remote=new Map();for(const d of snap.docs){const r=d.data();if(!valid(r.key)||typeof r.id!=='string'||(!r.deleted&&(!r.value||r.value.id!==r.id)))throw Error('Nieprawidłowy wpis w chmurze.');remote.set(JSON.stringify([r.key,r.id]),r);}
+const baseKey='bee-fin-sync-v6:'+uid;
+window.beeV9.account(uid);await window.beeApiaryPurge?.syncCheck(fs,auth,db,uid);const base=JSON.parse(localStorage.getItem(baseKey)||'{}');window.beeV9.check();const col=fs.collection(db,'users',uid,'financeSyncV6');const snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled);guard();const remote=new Map();for(const d of snap.docs){const r=d.data();if(window.beeApiaryPurge?.skipKey(r.key,null))continue;if(!valid(r.key)||typeof r.id!=='string'||(!r.deleted&&(!r.value||r.value.id!==r.id)))throw Error('Nieprawidłowy wpis w chmurze.');remote.set(JSON.stringify([r.key,r.id]),r);}
 const keys=new Set([...Object.keys(localStorage).filter(valid),...Object.keys(base).filter(valid),...Array.from(remote.values(),r=>r.key)]);let sent=0,received=0,same=0,conflicts=[];const panel=document.getElementById("fin-conflicts");panel.replaceChildren();
-for(const k of keys){const initial=localStorage.getItem(k),a=read(k),local=new Map(a.map(x=>[x.id,x])),b=new Map((base[k]||[]).map(x=>[x.id,x.value]));const ids=new Set([...local.keys(),...b.keys(),...Array.from(remote.values()).filter(r=>r.key===k).map(r=>r.id)]);const next=new Map(local),nb=new Map(b);
+for(const k of keys){if(window.beeApiaryPurge?.skipKey(k,null)){delete base[k];continue;}const initial=localStorage.getItem(k),a=read(k),local=new Map(a.map(x=>[x.id,x])),b=new Map((base[k]||[]).map(x=>[x.id,x.value]));const ids=new Set([...local.keys(),...b.keys(),...Array.from(remote.values()).filter(r=>r.key===k).map(r=>r.id)]);const next=new Map(local),nb=new Map(b);
 for(const id of ids){guard();const l=local.get(id)||null, r=remote.get(JSON.stringify([k,id])),v=r&&!r.deleted?r.value:null,old=b.get(id)||null;const known=b.has(id);if(eq(l,v)){if(l||r||known)nb.set(id,l);same++;continue;}
 const upload=(!r&&!known&&l)||(known&&eq(v,old)&&!eq(l,old));const download=(!known&&!l&&r)||(known&&eq(l,old)&&!eq(v,old));
 if(upload){const ref=fs.doc(col,await hash(JSON.stringify([k,id])));await fs.runTransaction(db,async tx=>{const s=await tx.get(ref);guard();if(localStorage.getItem(k)!==initial)throw Error('Dane lokalne zmieniły się — ponów.');if(s.exists()!==!!r||(r&&!eq(s.data(),r)))throw Error('Dane w chmurze zmieniły się — ponów.');tx.set(ref,{key:k,id,deleted:!l,value:l});});nb.set(id,l);sent++;}
-else if(download){if(v)next.set(id,v);else next.delete(id);nb.set(id,v);received++;}else {conflicts.push(k+' / '+id);if(resolve){const box=document.createElement('div');const pre=document.createElement('pre');pre.textContent=k+' / '+id+'\nLokalnie: '+JSON.stringify(l,null,2)+'\nChmura: '+JSON.stringify(v,null,2);box.append(pre);for(const choice of ['local','cloud']){const btn=document.createElement('button');btn.textContent=choice==='local'?'Zachowaj lokalny wpis':'Zachowaj wpis z chmury';btn.onclick=async()=>{if(busy)return;if(!confirm('Zatwierdzić wybraną wersję? Druga wersja zostanie zapisana w lokalnej kopii konfliktu.'))return;busy=true;button.disabled=true;try{guard();const current=read(k);if(!eq(current.find(x=>x.id===id)||null,l))throw Error('Wpis lokalny zmienił się. Ponów porównanie.');const raw=localStorage.getItem(k);const ref=fs.doc(col,await hash(JSON.stringify([k,id])));localStorage.setItem('bee-fin-conflict-backup:'+uid+':'+Date.now()+':'+id,JSON.stringify({key:k,id,local:l,cloud:v}));if(!await window.beeSafetyBackup())throw Error("Brak kopii konfliktu");await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);guard();if(localStorage.getItem(k)!==raw||d.exists()!==!!r||(r&&!eq(d.data(),r)))throw Error('Dane zmieniły się. Ponów porównanie.');if(choice==='local')tx.set(ref,{key:k,id,deleted:!l,value:l});});guard();if(localStorage.getItem(k)!==raw)throw Error('Dane lokalne zmieniły się. Ponów synchronizację.');const chosen=choice==='local'?l:v;const updated=current.filter(x=>x.id!==id);if(chosen)updated.push(chosen);localStorage.setItem(k,JSON.stringify(updated));const latest=JSON.parse(localStorage.getItem(baseKey)||'{}');latest[k]=(latest[k]||[]).filter(x=>x.id!==id);latest[k].push({id,value:chosen});localStorage.setItem(baseKey,JSON.stringify(latest));if(typeof stage5Render==='function')stage5Render();panel.replaceChildren();status.textContent='Konflikt rozwiązany. Ponów synchronizację na obu urządzeniach.';}catch(e){status.textContent=e.message;}finally{busy=false;button.disabled=false;}};box.append(btn);}panel.append(box);}}
+else if(download){if(v)next.set(id,v);else next.delete(id);nb.set(id,v);received++;}else {conflicts.push(k+' / '+id);if(resolve){const box=document.createElement('div');const pre=document.createElement('pre');pre.textContent=k+' / '+id+'\nLokalnie: '+JSON.stringify(l,null,2)+'\nChmura: '+JSON.stringify(v,null,2);box.append(pre);for(const choice of ['local','cloud']){const btn=document.createElement('button');btn.textContent=choice==='local'?'Zachowaj lokalny wpis':'Zachowaj wpis z chmury';btn.onclick=async()=>{if(busy||window.beeApiaryPurgeBusy||window.beeApiaryPurge?.skipKey(k,null))return;if(!confirm('Zatwierdzić wybraną wersję? Druga wersja zostanie zapisana w lokalnej kopii konfliktu.'))return;busy=true;button.disabled=true;try{guard();await window.beeApiaryPurge?.syncCheck(fs,auth,db,uid);if(window.beeApiaryPurge?.skipKey(k,null))throw Error('Pasieka została trwale usunięta.');const current=read(k);if(!eq(current.find(x=>x.id===id)||null,l))throw Error('Wpis lokalny zmienił się. Ponów porównanie.');const raw=localStorage.getItem(k);const ref=fs.doc(col,await hash(JSON.stringify([k,id])));localStorage.setItem('bee-fin-conflict-backup:'+uid+':'+Date.now()+':'+id,JSON.stringify({key:k,id,local:l,cloud:v}));if(!await window.beeSafetyBackup())throw Error("Brak kopii konfliktu");await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);guard();if(localStorage.getItem(k)!==raw||d.exists()!==!!r||(r&&!eq(d.data(),r)))throw Error('Dane zmieniły się. Ponów porównanie.');if(choice==='local')tx.set(ref,{key:k,id,deleted:!l,value:l});});guard();if(localStorage.getItem(k)!==raw)throw Error('Dane lokalne zmieniły się. Ponów synchronizację.');const chosen=choice==='local'?l:v;const updated=current.filter(x=>x.id!==id);if(chosen)updated.push(chosen);localStorage.setItem(k,JSON.stringify(updated));const latest=JSON.parse(localStorage.getItem(baseKey)||'{}');latest[k]=(latest[k]||[]).filter(x=>x.id!==id);latest[k].push({id,value:chosen});localStorage.setItem(baseKey,JSON.stringify(latest));if(typeof stage5Render==='function')stage5Render();panel.replaceChildren();status.textContent='Konflikt rozwiązany. Ponów synchronizację na obu urządzeniach.';}catch(e){status.textContent=e.message;}finally{busy=false;button.disabled=false;}};box.append(btn);}panel.append(box);}}
 }
 guard();if(localStorage.getItem(k)!==initial)throw Error('Dane lokalne zmieniły się — ponów.');const out=JSON.stringify([...next.values()]);if(out!==JSON.stringify(a)){localStorage.setItem(k,out);}base[k]=[...nb].map(([id,value])=>({id,value}));localStorage.setItem(baseKey,JSON.stringify(base));}
 if(received&&typeof stage5Render==='function')stage5Render();status.textContent=`Finanse — wysłano: ${sent} | pobrano: ${received} | zgodne: ${same} | konflikty: ${conflicts.length}`+(conflicts.length?'\nZachowano obie wersje: '+conflicts.join('\n'):'');
@@ -8414,16 +8710,16 @@ function lock(v){busy=v;buttons.forEach(b=>b.disabled=v);}
 async function sync(resolve=false,automaticMode=false){return window.beeSyncPro.execute("warehouse",()=>syncCore(resolve,automaticMode));}
 async function syncCore(resolve=false,automaticMode=false){if(busy)return;if(!navigator.onLine){status.textContent='Offline — dane pozostają lokalnie.';return;}lock(true);panel.replaceChildren();try{
 if(!db){({auth,db}=await window.beeFirebase.prepare());fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);}await auth.authStateReady();const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się do Firebase.');const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');};
-window.beeV9.account(uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'warehouseSyncV7'),snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled,()=>schedule(0));guard();const remote=new Map(snap.docs.map(d=>[d.id,validate(d.data().value)]));const baseKey='bee-wh-base-v7:'+uid,base=JSON.parse(localStorage.getItem(baseKey)||'{}');const ids=new Set([...Object.keys(localStorage).filter(k=>/^bee-stage6-(inventory|movements):/.test(k)).map(k=>k.split(':')[1]),...remote.keys(),...Object.keys(base)]);let sent=0,received=0,same=0,conflicts=0;
+window.beeV9.account(uid);await window.beeApiaryPurge?.syncCheck(fs,auth,db,uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'warehouseSyncV7'),snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled,()=>schedule(0));guard();const remote=new Map(snap.docs.filter(d=>d.id==='pasieka_1'||!window.beeApiaryPurge?.blocked(d.id)).map(d=>{let v=validate(d.data().value);if(d.id==='pasieka_1')for(const id of window.beeApiaryPurge?.ids()||[])v=window.beeApiaryPurge.warehouseValue(v,id);return [d.id,v];}));const baseKey='bee-wh-base-v7:'+uid,base=JSON.parse(localStorage.getItem(baseKey)||'{}');const ids=new Set([...Object.keys(localStorage).filter(k=>/^bee-stage6-(inventory|movements):/.test(k)).map(k=>k.split(':')[1]),...remote.keys(),...Object.keys(base)]);let sent=0,received=0,same=0,conflicts=0;
 const remember=(id,x)=>{const b=JSON.parse(localStorage.getItem(baseKey)||'{}');b[id]=x;localStorage.setItem(baseKey,JSON.stringify(b));};
-for(const id of ids){if(!valid(id))throw Error('Nieobsługiwany identyfikator pasieki: '+id);guard();const l=read(id),r=remote.get(id),old=base[id],ref=fs.doc(col,id);const check=()=>{guard();if(!eq(read(id),l))throw Error('Magazyn lokalny zmienił się — ponów.');};
+for(const id of ids){if(id!=="pasieka_1"&&window.beeApiaryPurge?.blocked(id))continue;if(!valid(id))throw Error('Nieobsługiwany identyfikator pasieki: '+id);guard();const l=read(id),r=remote.get(id),old=base[id],ref=fs.doc(col,id);const check=()=>{guard();if(!eq(read(id),l))throw Error('Magazyn lokalny zmienił się — ponów.');};
 async function apply(choice,backup=false){check();const chosen=choice==='local'?l:r;if(!chosen)throw Error('Brak wersji w chmurze.');if(backup)localStorage.setItem('bee-wh-conflict-backup:'+uid+':'+id+':'+Date.now(),JSON.stringify({local:l,cloud:r||null}));if(backup&&!await window.beeSafetyBackup())throw Error("Brak kopii konfliktu");await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);check();if(d.exists()!==!!r||(r&&!eq(d.data().value,r)))throw Error('Magazyn w chmurze zmienił się — ponów.');if(choice==='local'){if(new TextEncoder().encode(JSON.stringify(l)).length>750000)throw Error('Magazyn przekracza bezpieczny próg 750 kB. Dane lokalne zachowane.');tx.set(ref,{value:l});}});check();if(choice==='cloud')save(id,chosen);remember(id,chosen);if(choice==='cloud')refresh();}
 if(r&&eq(l,r)){remember(id,l);same++;continue;}
 if((!r&&!old&&!empty(l))||(r&&old&&eq(r,old))){await apply('local');sent++;continue;}
 if(r&&((!old&&empty(l))||(old&&eq(l,old)))){await apply('cloud');received++;continue;}
 if(!r&&!old&&empty(l))continue;
 const merged=mergeWarehouse(old,l,r);if(merged){check();if(new TextEncoder().encode(JSON.stringify(merged)).length>750000)throw Error('Magazyn przekracza bezpieczny próg');await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);check();if(!d.exists()||!eq(d.data().value,r))throw Error('Magazyn w chmurze zmienił się — ponów.');tx.set(ref,{value:merged});});check();save(id,merged);remember(id,merged);refresh();sent++;received++;continue;}
-conflicts++;const box=document.createElement('div'),pre=document.createElement('pre');pre.textContent=id+' — różne wersje magazynu.'+(resolve?'\nLokalnie: '+JSON.stringify(l,null,2)+'\nChmura: '+JSON.stringify(r||null,null,2):'');box.append(pre);if(resolve)for(const choice of ['local','cloud']){if(choice==='cloud'&&!r)continue;const b=document.createElement('button');b.textContent=choice==='local'?'Zachowaj magazyn lokalny':'Zachowaj magazyn z chmury';b.onclick=async()=>{if(busy||!confirm('Zastąpić cały magazyn tej pasieki wybraną wersją? Obie wersje zostaną zapisane w lokalnej kopii konfliktu.'))return;lock(true);try{await apply(choice,true);panel.replaceChildren();status.textContent='Konflikt rozwiązany. Ponów synchronizację na obu urządzeniach.';}catch(e){status.textContent=e.message;}finally{lock(false);if(pending){pending=false;schedule(3000);}}};box.append(b);}panel.append(box);
+conflicts++;const box=document.createElement('div'),pre=document.createElement('pre');pre.textContent=id+' — różne wersje magazynu.'+(resolve?'\nLokalnie: '+JSON.stringify(l,null,2)+'\nChmura: '+JSON.stringify(r||null,null,2):'');box.append(pre);if(resolve)for(const choice of ['local','cloud']){if(choice==='cloud'&&!r)continue;const b=document.createElement('button');b.textContent=choice==='local'?'Zachowaj magazyn lokalny':'Zachowaj magazyn z chmury';b.onclick=async()=>{if(busy||window.beeApiaryPurgeBusy||(id!=='pasieka_1'&&window.beeApiaryPurge?.blocked(id))||!confirm('Zastąpić cały magazyn tej pasieki wybraną wersją? Obie wersje zostaną zapisane w lokalnej kopii konfliktu.'))return;lock(true);try{await window.beeApiaryPurge?.syncCheck(fs,auth,db,uid);if(id!=='pasieka_1'&&window.beeApiaryPurge?.blocked(id))throw Error('Pasieka została trwale usunięta.');if(id==='pasieka_1'&&window.beeApiaryPurge?.ids().some(x=>window.beeApiaryPurge.warehouseValue(choice==='local'?l:r,x)!==(choice==='local'?l:r)))throw Error('Historia magazynu uległa zmianie. Ponów synchronizację.');await apply(choice,true);panel.replaceChildren();status.textContent='Konflikt rozwiązany. Ponów synchronizację na obu urządzeniach.';}catch(e){status.textContent=e.message;}finally{lock(false);if(pending){pending=false;schedule(3000);}}};box.append(b);}panel.append(box);
 }status.textContent=`Magazyn — wysłano: ${sent} | pobrano: ${received} | zgodne: ${same} | konflikty: ${conflicts} (pasieki)`;$('wh-last').textContent="Ostatnia udana synchronizacja: "+new Date().toLocaleString("pl-PL");
 return {ok:(conflicts)===0,conflicts:(conflicts)};
 }catch(e){status.textContent='Synchronizacja magazynu wstrzymana: '+e.message;}finally{lock(false);if(pending){pending=false;schedule(3000);}}}
@@ -8447,14 +8743,14 @@ async function sync(resolve=false,automaticMode=false){return window.beeSyncPro.
 async function syncCore(resolve=false,automaticMode=false){if(busy)return;if(!navigator.onLine){status.textContent="Offline — zadania pozostają lokalnie.";return;}busy=true;button.disabled=true;document.getElementById("task-sync-resolve").disabled=true;try{
 if(!db){({auth,db}=await window.beeFirebase.prepare());fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);}await auth.authStateReady();const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się do Firebase.');
 const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');};
-const baseKey='bee-task-sync-v8:'+uid,base=JSON.parse(localStorage.getItem(baseKey)||'{}');
-window.beeV9.account(uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'tasksSyncV8');const snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled,()=>schedule(1000));guard();const remote=new Map();for(const d of snap.docs){const r=d.data();if(!valid(r.key)||typeof r.id!=='string'||(!r.deleted&&(!r.value||r.value.id!==r.id)))throw Error('Nieprawidłowy wpis w chmurze.');remote.set(JSON.stringify([r.key,r.id]),r);}
+const baseKey='bee-task-sync-v8:'+uid;
+window.beeV9.account(uid);await window.beeApiaryPurge?.syncCheck(fs,auth,db,uid);const base=JSON.parse(localStorage.getItem(baseKey)||'{}');window.beeV9.check();const col=fs.collection(db,'users',uid,'tasksSyncV8');const snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled,()=>schedule(1000));guard();const remote=new Map();for(const d of snap.docs){const r=d.data();if(window.beeApiaryPurge?.skipKey(r.key,null))continue;if(!valid(r.key)||typeof r.id!=='string'||(!r.deleted&&(!r.value||r.value.id!==r.id)))throw Error('Nieprawidłowy wpis w chmurze.');remote.set(JSON.stringify([r.key,r.id]),r);}
 const keys=new Set([...Object.keys(localStorage).filter(valid),...Object.keys(base).filter(valid),...Array.from(remote.values(),r=>r.key)]);let sent=0,received=0,same=0,conflicts=[];const panel=document.getElementById("task-conflicts");panel.replaceChildren();
-for(const k of keys){const initial=localStorage.getItem(k),a=read(k),local=new Map(a.map(x=>[x.id,x])),b=new Map((base[k]||[]).map(x=>[x.id,x.value]));const ids=new Set([...local.keys(),...b.keys(),...Array.from(remote.values()).filter(r=>r.key===k).map(r=>r.id)]);const next=new Map(local),nb=new Map(b);
+for(const k of keys){if(window.beeApiaryPurge?.skipKey(k,null)){delete base[k];continue;}const initial=localStorage.getItem(k),a=read(k),local=new Map(a.map(x=>[x.id,x])),b=new Map((base[k]||[]).map(x=>[x.id,x.value]));const ids=new Set([...local.keys(),...b.keys(),...Array.from(remote.values()).filter(r=>r.key===k).map(r=>r.id)]);const next=new Map(local),nb=new Map(b);
 for(const id of ids){guard();const l=local.get(id)||null, r=remote.get(JSON.stringify([k,id])),v=r&&!r.deleted?r.value:null,old=b.get(id)||null;const known=b.has(id);if(eq(l,v)){if(l||r||known)nb.set(id,l);same++;continue;}
 const upload=(!r&&!known&&l)||(known&&eq(v,old)&&!eq(l,old));const download=(!known&&!l&&r)||(known&&eq(l,old)&&!eq(v,old));
 if(upload){const ref=fs.doc(col,await hash(JSON.stringify([k,id])));await fs.runTransaction(db,async tx=>{const s=await tx.get(ref);guard();if(localStorage.getItem(k)!==initial)throw Error('Dane lokalne zmieniły się — ponów.');if(s.exists()!==!!r||(r&&!eq(s.data(),r)))throw Error('Dane w chmurze zmieniły się — ponów.');tx.set(ref,{key:k,id,deleted:!l,value:l});});nb.set(id,l);sent++;}
-else if(download){if(v)next.set(id,v);else next.delete(id);nb.set(id,v);received++;}else {conflicts.push(k+' / '+id);if(resolve){const box=document.createElement('div');const pre=document.createElement('pre');pre.textContent=k+' / '+id+'\nLokalnie: '+JSON.stringify(l,null,2)+'\nChmura: '+JSON.stringify(v,null,2);box.append(pre);for(const choice of ['local','cloud']){const btn=document.createElement('button');btn.textContent=choice==='local'?'Zachowaj lokalny wpis':'Zachowaj wpis z chmury';btn.onclick=async()=>{if(busy)return;if(!confirm('Zatwierdzić wybraną wersję? Druga wersja zostanie zapisana w lokalnej kopii konfliktu.'))return;busy=true;button.disabled=true;try{guard();const current=read(k);if(!eq(current.find(x=>x.id===id)||null,l))throw Error('Wpis lokalny zmienił się. Ponów porównanie.');const raw=localStorage.getItem(k);const ref=fs.doc(col,await hash(JSON.stringify([k,id])));localStorage.setItem('bee-task-conflict-backup:'+uid+':'+Date.now()+':'+id,JSON.stringify({key:k,id,local:l,cloud:v}));if(!await window.beeSafetyBackup())throw Error("Brak kopii konfliktu");await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);guard();if(localStorage.getItem(k)!==raw||d.exists()!==!!r||(r&&!eq(d.data(),r)))throw Error('Dane zmieniły się. Ponów porównanie.');if(choice==='local')tx.set(ref,{key:k,id,deleted:!l,value:l});});guard();if(localStorage.getItem(k)!==raw)throw Error('Dane lokalne zmieniły się. Ponów synchronizację.');const chosen=choice==='local'?l:v;const updated=current.filter(x=>x.id!==id);if(chosen)updated.push(chosen);localStorage.setItem(k,JSON.stringify(updated));const latest=JSON.parse(localStorage.getItem(baseKey)||'{}');latest[k]=(latest[k]||[]).filter(x=>x.id!==id);latest[k].push({id,value:chosen});localStorage.setItem(baseKey,JSON.stringify(latest));if(typeof window.beeRenderTasks==='function')window.beeRenderTasks();panel.replaceChildren();status.textContent='Konflikt rozwiązany. Ponów synchronizację na obu urządzeniach.';}catch(e){status.textContent=e.message;}finally{busy=false;button.disabled=false;}};box.append(btn);}panel.append(box);}}
+else if(download){if(v)next.set(id,v);else next.delete(id);nb.set(id,v);received++;}else {conflicts.push(k+' / '+id);if(resolve){const box=document.createElement('div');const pre=document.createElement('pre');pre.textContent=k+' / '+id+'\nLokalnie: '+JSON.stringify(l,null,2)+'\nChmura: '+JSON.stringify(v,null,2);box.append(pre);for(const choice of ['local','cloud']){const btn=document.createElement('button');btn.textContent=choice==='local'?'Zachowaj lokalny wpis':'Zachowaj wpis z chmury';btn.onclick=async()=>{if(busy||window.beeApiaryPurgeBusy||window.beeApiaryPurge?.skipKey(k,null))return;if(!confirm('Zatwierdzić wybraną wersję? Druga wersja zostanie zapisana w lokalnej kopii konfliktu.'))return;busy=true;button.disabled=true;try{guard();await window.beeApiaryPurge?.syncCheck(fs,auth,db,uid);if(window.beeApiaryPurge?.skipKey(k,null))throw Error('Pasieka została trwale usunięta.');const current=read(k);if(!eq(current.find(x=>x.id===id)||null,l))throw Error('Wpis lokalny zmienił się. Ponów porównanie.');const raw=localStorage.getItem(k);const ref=fs.doc(col,await hash(JSON.stringify([k,id])));localStorage.setItem('bee-task-conflict-backup:'+uid+':'+Date.now()+':'+id,JSON.stringify({key:k,id,local:l,cloud:v}));if(!await window.beeSafetyBackup())throw Error("Brak kopii konfliktu");await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);guard();if(localStorage.getItem(k)!==raw||d.exists()!==!!r||(r&&!eq(d.data(),r)))throw Error('Dane zmieniły się. Ponów porównanie.');if(choice==='local')tx.set(ref,{key:k,id,deleted:!l,value:l});});guard();if(localStorage.getItem(k)!==raw)throw Error('Dane lokalne zmieniły się. Ponów synchronizację.');const chosen=choice==='local'?l:v;const updated=current.filter(x=>x.id!==id);if(chosen)updated.push(chosen);localStorage.setItem(k,JSON.stringify(updated));const latest=JSON.parse(localStorage.getItem(baseKey)||'{}');latest[k]=(latest[k]||[]).filter(x=>x.id!==id);latest[k].push({id,value:chosen});localStorage.setItem(baseKey,JSON.stringify(latest));if(typeof window.beeRenderTasks==='function')window.beeRenderTasks();panel.replaceChildren();status.textContent='Konflikt rozwiązany. Ponów synchronizację na obu urządzeniach.';}catch(e){status.textContent=e.message;}finally{busy=false;button.disabled=false;}};box.append(btn);}panel.append(box);}}
 }
 guard();if(localStorage.getItem(k)!==initial)throw Error('Dane lokalne zmieniły się — ponów.');const out=JSON.stringify([...next.values()]);if(out!==JSON.stringify(a)){localStorage.setItem(k,out);}base[k]=[...nb].map(([id,value])=>({id,value}));localStorage.setItem(baseKey,JSON.stringify(base));}
 if(received&&typeof window.beeRenderTasks==='function')window.beeRenderTasks();status.textContent=`Lista prac — wysłano: ${sent} | pobrano: ${received} | zgodne: ${same} | konflikty: ${conflicts.length}`+(conflicts.length?'\nZachowano obie wersje: '+conflicts.join('\n'):'');
