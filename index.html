@@ -677,11 +677,25 @@ button[onclick^="saveNote("] {
 </head>
 
 <body>
+<style>
+#safe3-dialog{box-sizing:border-box;width:min(92vw,420px);max-height:85dvh;border:1px solid #d5b95e;border-radius:16px;background:#fffdf5;color:#392d15;padding:20px;box-shadow:0 12px 50px #0003}
+#safe3-dialog::backdrop{background:#211b10a8}
+#safe3-title{margin:0;font:700 20px/1.3 system-ui}
+#safe3-msg{font:15px/1.55 system-ui;white-space:pre-line;overflow-wrap:anywhere}
+#safe3-actions{display:grid;gap:8px}
+#safe3-actions button,#safe3-drafts{padding:12px;border:1px solid #cea537;background:#fff9e6;color:#352a0e;border-radius:9px;min-height:46px;font-weight:bold;overflow-wrap:anywhere}
+#safe3-actions button:first-child{background:#ffca35}
+#safe3-drafts[hidden],#safe3-hint[hidden]{display:none!important}
+#safe3-hint{position:fixed;top:0;left:0;right:0;background:#892319;color:white;z-index:2147483647;padding:12px}
+</style>
+<dialog id="safe3-dialog" aria-labelledby="safe3-title"><h2 id="safe3-title"></h2><p id="safe3-msg"></p><div id="safe3-actions"></div></dialog>
+<div id="safe3-hint" hidden role="alert"></div>
 <div id="bee-apiary-start" hidden role="dialog" aria-modal="true" aria-label="Wybór pasieki">
   <div class="bee-apiary-dialog">
     <h2>🐝 Wybierz pasiekę</h2>
+    <p id="bee-recovery-build" style="font-size:12px;color:#604c20;margin:2px 0 8px">V7 · SESSION RECOVERY FIX R2</p>
     <p>Wybierz lokalizację przed rozpoczęciem pracy. Numery uli są wspólne dla wszystkich pasiek.</p>
-    <div id="bee-apiary-choices"></div>
+    <button type="button" id="safe3-drafts" hidden>Otwórz szkice</button><div id="bee-apiary-choices"></div>
     <div id="bee-apiary-actions">
       <button type="button" id="bee-add-apiary">➕ Dodaj pasiekę</button>
       <button type="button" id="bee-apiary-remove" aria-expanded="false" aria-controls="bee-apiary-remove-form">🗑️ Usuń pasiekę</button>
@@ -2830,6 +2844,7 @@ font-weight:bold;
     var target=document.getElementById(id);
     if(!target){alert('Nie znaleziono sekcji: '+id);return;}
     if (['bee-firebase-panel','bee-voice-cloud'].includes(id)) window.beeCompactOpen?.();
+    for(var parent=target;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
     target.scrollIntoView({block:'start',behavior:'auto'});
   }
   function action(id){
@@ -2845,14 +2860,16 @@ font-weight:bold;
       case 's6-quick-hives':goTo('hive-management');break;
       case 's6-quick-event':{
         var heading=document.getElementById('bee-hive-event-heading');
-        if(!heading || typeof selectedHiveNumber==='undefined' || !selectedHiveNumber || !heading.getClientRects().length || (typeof beeHiveBelongsHere==='function' && !beeHiveBelongsHere(Number(selectedHiveNumber))) || (typeof getDeletedHiveNumbers==='function' && getDeletedHiveNumbers().has(Number(selectedHiveNumber)))){
+        var ctx=window.beeVoiceHiveContext?.();
+        if(!heading || !ctx?.apiary || !ctx.hive || !window.beeHiveBelongsHere?.(ctx.hive) || window.getDeletedHiveNumbers?.().has(ctx.hive)){
           goTo('hive-management');alert('Najpierw wybierz kartę ula.');break;
         }
         goTo('bee-hive-event-heading');break;
       }
       case 's6-quick-feeding':{
         var panel=document.getElementById('feed-pro');
-        if(!panel || typeof selectedHiveNumber==='undefined' || !selectedHiveNumber || !panel.getClientRects().length){goTo('hive-management');alert('Najpierw wybierz kartę ula.');break;}
+        var ctx=window.beeVoiceHiveContext?.();
+        if(!panel || !ctx?.apiary || !ctx.hive || !window.beeHiveBelongsHere?.(ctx.hive) || window.getDeletedHiveNumbers?.().has(ctx.hive)){goTo('hive-management');alert('Najpierw wybierz kartę ula.');break;}
         if(typeof beeFeedingInit==='function')beeFeedingInit();
         panel.open=true;
         if(typeof window.beeFeedingRender==='function')window.beeFeedingRender();
@@ -3041,6 +3058,7 @@ function refreshCalendarDate(){
       for(const [table,html] of originalCalendarTables) table.innerHTML = html;
       calendarYear = now.getFullYear();
       syncCalendarYear(true);
+      document.dispatchEvent(new Event("bee:calendar-year-changed"));
       showSelectedPreviousYear();
       const years = document.getElementById('stage5-year');
       if(years){
@@ -3844,6 +3862,10 @@ document.addEventListener("click", event => {
 
   document.querySelectorAll(".calendar-scroll td.bee-selected-note-day").forEach(td => td.classList.remove("bee-selected-note-day"));
   cell.classList.add("bee-selected-note-day");
+  if(selectedNoteYear!==calendarYear && currentMonth){
+    const previous=getMonthlyTextarea(currentMonth);
+    if(previous&&previous.value===readNoteForDate(selectedNoteDateKey()))previous.value='';
+  }
   selectedNoteYear = calendarYear;
   document.querySelectorAll('.bee-previous-year-note').forEach(el => el.remove());
   currentDay = String(span.dataset.day || "").padStart(2,"0");
@@ -4165,7 +4187,66 @@ const beeApiaryPurge=(()=>{
  const json=(raw,fallback)=>raw===null?fallback:JSON.parse(raw);
  function record(id){return json(localStorage.getItem(markerKey(id)),null);}
  function ids(){return Object.keys(localStorage).filter(k=>k.startsWith(prefix)&&idOk(k.slice(prefix.length))).map(k=>k.slice(prefix.length));}
- const blocked=id=>idOk(id)&&record(id)!==null;
+ let remoteHold=new Set();
+ const blocked=id=>idOk(id)&&(remoteHold.has(id)||record(id)!==null);
+ const pendingIds=()=>new Set([...remoteHold,...ids().filter(id=>record(id)?.state==='pending')]);
+ // A01. Immutable creation records. Renames and GPS use the existing opt-in relocation engine.
+ const directoryPrefix='_apiary_directory_v1_';
+ const userId=id=>typeof id==='string'&&/^pasieka_user_\d+$/.test(id);
+ const validName=n=>typeof n==='string'&&n.trim()===n&&n.length>0&&n.length<=120&&!/[\x00-\x1f\x7f]/.test(n);
+ function extras(){
+   const list=json(localStorage.getItem('bee-extra-apiaries'),[]);
+   if(!Array.isArray(list)||list.some(a=>!userId(a?.id)||!validName(a.name))||new Set(list.map(a=>a.id)).size!==list.length)
+     throw Error('Sprawdź nazwy i identyfikatory dodatkowych pasiek. Lista pozostała bez zmian.');
+   return list;
+ }
+ function refreshDirectory(){
+   if(!document.getElementById('bee-apiary-start')?.hidden)showApiaryChooser();
+   if(typeof beeRenderTasks==='function')beeRenderTasks();
+ }
+ function attach(rows){
+   for(const a of rows)if(!blocked(a.id)&&!APIARIES.some(x=>x.id===a.id)){
+     const copy={...a};beeRelocation.apply(copy,beeRelocation.read(a.id).record);APIARIES.push(copy);
+   }
+ }
+ async function directory(fs,auth,db,uid,docs){
+   const c={fs,auth,db,uid},remote=new Map(),initial=extras();
+   const check=()=>{guard(c,true);if(localStorage.getItem('bee-v9-owner')!==uid)throw Error('Zmieniono konto synchronizacji.');};
+   check();
+   for(const d of docs){
+     if(!d.id.startsWith(directoryPrefix))continue;
+     const a=d.data();
+     if(!userId(a.id)||d.id!==directoryPrefix+a.id||a.kind!=='apiaryDirectoryV1'||!validName(a.name))throw Error('Nieprawidłowy wpis na liście pasiek w Firebase.');
+     if(!blocked(a.id))remote.set(a.id,a);
+   }
+   let sent=0,received=0;
+   for(const a of initial){
+     if(blocked(a.id)||remote.has(a.id))continue;
+     const ref=fs.doc(col(c,'hiveSyncKeys'),directoryPrefix+a.id);
+     const added=await fs.runTransaction(db,async tx=>{
+       const marker=await tx.get(markerRef(c,a.id)),existing=await tx.get(ref);check();
+       if(marker.exists()||blocked(a.id))throw Error('Stan pasieki uległ zmianie. Ponów synchronizację.');
+       if(existing.exists()){
+         const v=existing.data();if(v.id!==a.id||v.kind!=='apiaryDirectoryV1'||!validName(v.name))throw Error('Konflikt identyfikatora pasieki.');
+         return false;
+       }
+       tx.set(ref,{kind:'apiaryDirectoryV1',id:a.id,name:a.name});return true;
+     });
+     if(added)sent++;
+   }
+   check();
+   const rows=extras();attach(rows);
+   const names=new Set(APIARIES.filter(a=>!blocked(a.id)).map(a=>a.name.toLocaleLowerCase('pl')));
+   for(const a of remote.values()){
+     if(blocked(a.id)||rows.some(x=>x.id===a.id))continue;
+     let name=a.name,n=2;
+     while(names.has(name.toLocaleLowerCase('pl'))){const suffix=' ('+(n++)+')';name=a.name.slice(0,120-suffix.length).trimEnd()+suffix;}
+     names.add(name.toLocaleLowerCase('pl'));rows.push({id:a.id,name,lat:null,lon:null});received++;
+   }
+   if(received){localStorage.setItem('bee-extra-apiaries',JSON.stringify(rows));attach(rows);refreshDirectory();}
+   return 'Lista pasiek — wysłano '+sent+', pobrano '+received+'.';
+ }
+
  function keyId(k,v=null){
    if(typeof k!=='string')return null;
    if(/^bee-hive-owner:\d+$/.test(k))return idOk(v)?v:null;
@@ -4253,7 +4334,7 @@ const beeApiaryPurge=(()=>{
    try{
      for(const [k,v] of plan){if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}
    }catch(e){for(const [k,v] of before){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(_){}}throw e;}
-   const voices=await deleteVoice(id);
+   const voices=await deleteVoice(id);window.beeSafe3?.purge(id);
    const final=planLocal(id);if(final.size)throw Error('Dane zmieniły się podczas usuwania. Ponów operację.');
    writeMarker(id,scope==='cloud'?'complete':'local',scope,uid);
    const i=APIARIES.findIndex(a=>a.id===id);if(i!==-1)APIARIES.splice(i,1);
@@ -4280,7 +4361,7 @@ const beeApiaryPurge=(()=>{
      for(const d of snap.docs){
        const v=d.data();let del=false,update=null;
        if(name==='syncKeys'||name==='financeSyncV6'||name==='tasksSyncV8')del=match(v?.key,null,id);
-       else if(name==='hiveSyncKeys')del=match(v?.key,v?.value,id);
+       else if(name==='hiveSyncKeys')del=match(v?.key,v?.value,id)||(d.id===directoryPrefix+id&&v?.kind==='apiaryDirectoryV1'&&v.id===id);
        else if(name==='apiaryRelocationV1')del=d.id===id;
        else if(name==='warehouseSyncV7'){
          if(d.id===id&&id!==sharedWarehouse)del=true;
@@ -4324,10 +4405,13 @@ const beeApiaryPurge=(()=>{
    if(window.beeApiaryPurgeBusy)throw Error('Trwa trwałe usuwanie pasieki.');
    const c={fs,auth,db,uid};guard(c,true);
    const snap=await fs.getDocsFromServer(fs.query(col(c,'hiveSyncKeys'),fs.where('kind','==','apiaryPurgeV1')));
-   const markers=snap.docs.map(d=>d.data());
+   guard(c,true);
+   const markers=snap.docs.map(d=>{const m=d.data();if(!cloudMarkerValid(m,m?.id)||d.id!==cloudPrefix+m.id)throw Error('Nieprawidłowy znacznik pasieki.');return m;});
+   remoteHold=new Set(markers.map(m=>m.id));
+   const warnings=[];
    for(const m of markers){
      if(!cloudMarkerValid(m,m.id))throw Error('Nieprawidłowy znacznik usunięcia pasieki.');
-     if(m.state==='pending')throw Error('Trwa usuwanie pasieki '+m.id+' w Firebase. Dokończ je w Archiwum pasiek na urządzeniu, z którego je rozpoczęto.');
+     if(m.state==='pending')continue;
      if(record(m.id)?.state==='complete'&&record(m.id)?.uid===uid&&!planLocal(m.id).size)continue;
      if(checking)throw Error('Trwa aktualizacja usuniętych pasiek.');
      checking=true;
@@ -4336,9 +4420,12 @@ const beeApiaryPurge=(()=>{
        checkActive(m.id);
        if(!await window.beeSafetyBackup())throw Error('Brak kopii przed zastosowaniem usunięcia z Firebase.');
        guard(c);await applyLocal(m.id,'cloud',uid);if(!document.getElementById('bee-apiary-start')?.hidden)showApiaryChooser();else beeArchiveRefresh();if(typeof beeRenderTasks==='function')beeRenderTasks();
-     }finally{checking=false;}
+     }catch(e){guard(c,true);warnings.push(m.id+' — '+e.message);}finally{checking=false;}
    }
-   if(ids().some(id=>record(id)?.state==='pending'))throw Error('Dokończ trwałe usuwanie w Archiwum pasiek przed synchronizacją.');
+   for(const m of markers)if(m.state==='complete'&&record(m.id)?.state==='complete'&&record(m.id)?.uid===uid)remoteHold.delete(m.id);
+   const held=[...pendingIds()];
+   const notice=document.getElementById('bee-sync-hold');
+   if(notice)notice.textContent=held.length?'Pominięte pasieki — '+held.join(', ')+'. Dokończ usuwanie na urządzeniu źródłowym. '+warnings.join(' '):'';
  }
  async function execute(id,scope,status){
    const old=record(id);
@@ -4365,7 +4452,7 @@ const beeApiaryPurge=(()=>{
    const lock=(name,fn)=>navigator.locks?navigator.locks.request(name,{ifAvailable:true},l=>{if(!l)throw Error('Inna operacja trwa w drugim oknie. Spróbuj ponownie.');return fn();}):fn();
    return lock('bee-sync-pro',()=>lock('bee-apiary-relocation-v1',job));
  }
- return {record,ids,blocked,skipKey,keyId,dateKey,planLocal,warehouseValue,filterMoves,cloudPlan,purgeCloud,syncCheck,execute};
+ return {directory,extras,attach,refreshDirectory,pendingIds,record,ids,blocked,skipKey,keyId,dateKey,planLocal,warehouseValue,filterMoves,cloudPlan,purgeCloud,syncCheck,execute};
 })();
 window.beeApiaryPurge=beeApiaryPurge;
 
@@ -4451,6 +4538,7 @@ async function beePermanentRequest(id,name){
  finally{window.beeApiaryPurgeBusy=false;beeApiaryArchiveBusy=false;showApiaryChooser();}
 }
 function beeArchiveInit(){
+ window.addEventListener('storage',e=>{if(e.key==='bee-extra-apiaries'){beeApiaryPurge.attach(beeApiaryPurge.extras());beeApiaryPurge.refreshDirectory();}});
  const btn=document.getElementById('bee-apiary-remove'),form=document.getElementById('bee-apiary-remove-form'),select=document.getElementById('bee-apiary-remove-select');
  btn?.addEventListener('click',()=>{if(beeApiaryArchiveBusy)return;form.hidden=!form.hidden;btn.setAttribute('aria-expanded',String(!form.hidden));beeArchiveRefresh();if(!form.hidden)select?.focus();});
  document.getElementById('bee-apiary-remove-cancel')?.addEventListener('click',()=>{if(beeApiaryArchiveBusy)return;form.hidden=true;btn.setAttribute('aria-expanded','false');beeArchiveStatus('');});
@@ -4513,6 +4601,7 @@ function showApiaryChooser() {
   });
   beeArchiveRefresh();
   overlay.hidden = false;
+  window.dispatchEvent(new Event("bee-apiary-chooser-open"));
 }
 function moveHiveToApiary() {
   if (!currentApiary) return;
@@ -4556,10 +4645,14 @@ function initApiaryChooser() {
     if(beeApiaryArchiveBusy)return;
     const name = prompt("Nazwa nowej pasieki:")?.trim();
     if (!name) return;
+    if(name.length>120||/[\x00-\x1f\x7f]/.test(name))return alert("Podaj poprawną nazwę do 120 znaków.");
     if (APIARIES.some(a => !beeApiaryPurge.blocked(a.id)&&a.name.toLocaleLowerCase("pl") === name.toLocaleLowerCase("pl"))) { alert("Taka pasieka już istnieje."); return; }
-    const a = {id:"pasieka_user_" + Date.now(),name,lat:null,lon:null};
-    APIARIES.push(a);
-    localStorage.setItem("bee-extra-apiaries",JSON.stringify(APIARIES.filter(x => x.id.startsWith("pasieka_user_"))));
+    try{
+      const rows=beeApiaryPurge.extras();
+      const id="pasieka_user_"+Date.now()+String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10,'0');
+      if(rows.some(a=>a.id===id)||beeApiaryPurge.blocked(id))throw Error("Identyfikator zajęty. Spróbuj ponownie.");
+      const a={id,name,lat:null,lon:null};localStorage.setItem("bee-extra-apiaries",JSON.stringify([...rows,a]));APIARIES.push(a);
+    }catch(e){alert("Nie dodano pasieki. "+e.message);return;}
     showApiaryChooser();
   });
   showApiaryChooser();
@@ -5493,6 +5586,7 @@ function getHiveProfiles() {
 function saveHiveProfiles(profiles) {
   const key=getHiveProfilesKey(), value=JSON.stringify(profiles);
   if(localStorage.getItem(key)!==value) localStorage.setItem(key,value);
+  updateCalendarHarvestTotal();
 }
 
 function getDeletedHiveNumbers() {
@@ -5542,7 +5636,7 @@ Object.defineProperty(window, 'currentApiary', {configurable:true, get:()=>curre
 Object.assign(window, {
   getHiveProfiles, getHiveProfile, saveHiveProfiles, getDeletedHiveNumbers,
   renderHiveCards, showApiaryChooser, scrollToToday,
-  s6StartScan, s6Render, stage5Render
+  s6StartScan, s6StopScan, s6Render, stage5Render, loadHiveEditor, renderHiveHistory, beeHiveBelongsHere, beeFeedingInit
 });
 
 function hiveCalendarEntries(number) {
@@ -5810,6 +5904,7 @@ function loadHiveEditor() {
   if (typeof window.beeGrowthRender === "function") window.beeGrowthRender();
   renderHiveHistory();
   if (typeof beeRenderInspectionHistory === "function") beeRenderInspectionHistory();
+  document.dispatchEvent(new Event("bee:hive-editor-loaded"));
 }
 
 function renameSelectedHive() {
@@ -5978,6 +6073,8 @@ function saveHiveProfile() {
   saveHiveProfiles(profiles);
   renderHiveCards();
   renderHiveHistory();
+  window.beeSafe3?.saved("hive");
+  document.dispatchEvent(new Event("bee:hive-editor-saved"));
   alert("Zapisano kartę ula " + selectedHiveNumber + ".");
 }
 
@@ -6546,7 +6643,7 @@ function initHiveManagement() {
   if (splitSave) splitSave.addEventListener("click", saveSplitRecord);
   const harvestSave = document.getElementById("harvest-save");
   if (harvestSave) harvestSave.addEventListener("click", saveHarvestRecord);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = calendarDayKey();
   ["hive-event-date", "queen-event-date", "split-date", "harvest-date"].forEach(id => {
     const field = document.getElementById(id);
     if (field && !field.value) field.value = today;
@@ -6652,7 +6749,12 @@ function stage5RenderHiveRecommendation(profiles){
   const list=document.createElement("ul");stage5HiveRecommendations(profile).forEach(message=>{const li=document.createElement("li");li.textContent=message;list.appendChild(li);});card.appendChild(list);
   if(prev)prev.disabled=families.length<2;if(next)next.disabled=families.length<2;
 }
+function updateCalendarHarvestTotal(){
+ const total=Object.values(stage5Profiles()).filter(p=>p&&!p.deleted).reduce((sum,p)=>sum+(Array.isArray(p.harvests)?p.harvests:[]).reduce((a,h)=>a+(String(h?.date||'').startsWith(calendarYear+'-')&&Number.isFinite(Number(h.kg))?Number(h.kg):0),0),0);
+ document.querySelectorAll('[id^="honey-total"]').forEach(el=>el.textContent='🫙 Zbiory zapisane w kartach uli w '+calendarYear+': '+total.toLocaleString('pl-PL',{maximumFractionDigits:2})+' kg');
+}
 function stage5Render(){
+ updateCalendarHarvestTotal();
   const year=stage5Year(), profiles=stage5Profiles(), finance=stage5AllFinance();
   const profileEntries=Object.entries(profiles).filter(([number,p])=>p && !p.deleted);
   stage5RenderHiveRecommendation(profiles);
@@ -6682,7 +6784,7 @@ function stage5Report(){const year=stage5Year(),profiles=stage5Profiles(),record
 function initStage5(){
   const yearSelect=document.getElementById("stage5-year");if(!yearSelect)return;
   const current=new Date().getFullYear();for(let y=current-3;y<=current+1;y++)yearSelect.add(new Option(String(y),String(y)));yearSelect.value=String(current);
-  const date=document.getElementById("stage5-date");if(date)date.value=new Date().toISOString().slice(0,10);
+  const date=document.getElementById("stage5-date");if(date)date.value=calendarDayKey();
   const fcalc=()=>{const q=Number(document.getElementById('stage5-qty').value),p=document.getElementById('stage5-price').value;document.getElementById('stage5-amount').value=q>0&&p!==''&&Number(p)>=0?(q*Number(p)).toFixed(2):'';};
   for(const k of ['qty','price'])document.getElementById('stage5-'+k).addEventListener('input',fcalc);
   yearSelect.addEventListener("change",stage5Render);
@@ -6883,6 +6985,211 @@ if (savedGPS === "true" && navigator.geolocation) {
   initStage5();
   initStage6();
   initApiaryChooser();
+/* V7 RECOVERY FIX R2 — persistent session from startup, safe exit only */
+const safeV3=(()=>{
+ const $=id=>document.getElementById(id), prefix='bee-safe3:', dialog=$('safe3-dialog'), msg=$('safe3-msg'),actions=$('safe3-actions'),hint=$('safe3-hint');
+ const groups={
+  hive:['Karta ula','hive-','queen-year strength brood stores varroa queen-status temperament disease-signs varroa-count varroa-method status profile-notes'],
+  inspection:['Nowy przegląd','bee-inspection-','date strength brood stores cells swarm queen notes'],
+  task:['Nowe zadanie','bee-task-','title date hive priority notes']
+ };
+ const fields=g=>groups[g][2].split(' ').map(x=>groups[g][1]+x);
+ const build='V7 RECOVERY FIX R2', tabKey='bee-safe3-window';
+ let key='',state={drafts:{}},paused=true,ready=false,timer,failed=false,channel=null;
+ let usingLocks=!!navigator.locks;
+ const owner=()=>localStorage.getItem('bee-v9-owner')||'';
+ const chooser=() => !$('bee-apiary-start').hidden;
+ const newKey=()=>prefix+(crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'));
+ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ const setTabKey=k=>{try{sessionStorage.setItem(tabKey,k);}catch(_){}};
+ const getTabKey=()=>{try{return sessionStorage.getItem(tabKey);}catch(_){return null;}};
+ const active=id=>!beeApiaryPurge.blocked(id)&&beeApiaryArchive.active().find(x=>x.id===id);
+ const validHive=n=>Number.isInteger(n)&&n>=1&&n<=100&&beeHiveBelongsHere(n)&&!getDeletedHiveNumbers().has(n);
+ const groupKey=g=>[currentApiary?.id,g==='task'?0:selectedHiveNumber,g].join(':');
+ const drafts=()=>Object.entries(state.drafts);
+ function discardRemoved(){
+  const removed=id=>typeof id==='string'&&/^pasieka_(?:user_)?\d+$/.test(id)&&['complete','local'].includes(beeApiaryPurge.record(id)?.state);
+  let changed=false;
+  for(const [k,d] of drafts())if(!d||removed(d.api)){delete state.drafts[k];changed=true;}
+  if(removed(state.api)){delete state.api;delete state.date;delete state.hive;changed=true;}
+  return changed;
+ }
+
+ function buttons(){ $('safe3-drafts').hidden=!drafts().length;$('safe3-drafts').textContent='Otwórz szkice ('+drafts().length+')'; }
+ function warn(){failed=true;hint.hidden=false;hint.textContent='Nie można zapisać sesji. Zapisz formularze ręcznie przed wyjściem.';}
+ function persist(){
+  if(!key)return;
+  try{discardRemoved();state.owner=owner();state.at=Date.now();state.build=build;localStorage.setItem(key,JSON.stringify(state));failed=false;hint.hidden=true;}catch(e){warn();}
+  buttons();
+ }
+ function track(){
+  if(paused||!ready)return;
+  state.clean=false;state.chooser=chooser();
+  if(!state.chooser&&currentApiary&&active(currentApiary.id)){
+   state.api=currentApiary.id;state.hive=selectedHiveNumber;state.y=scrollY;
+   state.date=selectedNoteDateKey();state.open=Array.from(document.querySelectorAll('details[open][id]')).filter(e=>!e.closest('#bee-apiary-start')).map(e=>e.id);
+  }else if(!state.api||!active(state.api)){
+   delete state.api;delete state.hive;delete state.y;delete state.date;delete state.open;
+  }
+  persist();
+ }
+ function capture(e){
+  if(paused||!currentApiary||!active(currentApiary.id))return;
+  const g=Object.keys(groups).find(g=>fields(g).includes(e.target.id));
+  if(!g||g!=='hive'&&!$(groups[g][1]+'cancel')?.hidden)return;
+  const k=groupKey(g),v=state.drafts[k]||{g,api:currentApiary.id,hive:g==='task'?0:selectedHiveNumber,values:{}};
+  if(g==='hive')v.values[e.target.id]=e.target.value;
+  else for(const id of fields(g))if($(id))v.values[id]=$(id).value;
+  state.drafts[k]=v;state.last=k;track();
+ }
+ function saved(g){delete state.drafts[groupKey(g)];if(!paused)persist();}
+ function ask(title,text,choices){
+  $('safe3-title').textContent=title;msg.textContent=text;actions.replaceChildren();
+  for(const [label,fn] of choices){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{dialog.close();fn();};actions.append(b);}
+  if(!dialog.open)dialog.showModal();
+ }
+ function fill(k){
+  const d=state.drafts[k];if(!d||!Object.hasOwn(groups,d.g)||!active(d.api))return alert('Pasieka jest niedostępna.');
+  if(currentApiary?.id!==d.api||!$('bee-apiary-start').hidden)switchApiary(d.api);
+  if(d.g!=='task'){
+   if(!validHive(d.hive))return alert('Karta ula jest niedostępna. Szkic pozostaje lokalnie.');
+   if(selectedHiveNumber!==d.hive)openHiveFromMap(d.hive);
+  }
+  if(d.g!=='hive'&&!$(groups[d.g][1]+'cancel')?.hidden)return alert('Najpierw zakończ bieżącą edycję.');
+  let first;
+  for(const id of fields(d.g)){
+   const el=$(id),v=d.values[id];if(!el||typeof v!=='string')continue;
+   if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===v))continue;
+   el.value=v;first??=el;
+  }
+  if(first&&d.g==='hive')document.dispatchEvent(new Event('bee:hive-editor-dirty'));
+  if(first){for(let p=first.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+   first.scrollIntoView({block:'center'});first.focus({preventScroll:true});}
+  track();
+ }
+ function list(){
+  const rows=drafts().filter(([,d])=>active(d.api)&&Object.hasOwn(groups,d.g));
+  ask('Lokalne szkice','Wybierz formularz. Sprawdź wartości przed zapisaniem. Wczytanie zastąpi pola formularza.',[
+   ...rows.map(([k,d])=>[active(d.api).name+(d.hive?' · ul '+d.hive:'')+' · '+groups[d.g][0],()=>fill(k)]),
+   ['Wróć',()=>{}],['Usuń szkice tej sesji',()=>{if(confirm('Usunąć wszystkie szkice tej sesji?')){state.drafts={};persist();}}]]);
+ }
+ function restore(){
+  const old={...state};paused=false;state.clean=false;persist();
+  if(active(old.api)&&!old.chooser){
+   const y=old.y,day=old.date,n=old.hive,opened=old.open;
+   switchApiary(old.api);
+   if(validHive(n)){selectedHiveNumber=n;renderHiveCards();loadHiveEditor();}
+   for(const id of opened||[]){const e=$(id);if(e?.tagName==='DETAILS'&&!e.closest('#bee-apiary-start'))e.open=true;}
+   if(day&&day.endsWith('.'+calendarYear)){
+    const cell=[...document.querySelectorAll('.calendar-scroll .day-number[data-day][data-month]')].find(e=>getDateNoteKey(e.dataset.day,e.dataset.month)===day);
+    if(cell){cell.click();document.activeElement?.blur();}
+   }else if(typeof day==='string'&&/^\d{2}\.\d{2}\.\d{4}$/.test(day)){
+    const [d,m,y]=day.split('.'),date=new Date(Number(y),Number(m)-1,Number(d),12);
+    if(date.getFullYear()===Number(y)&&date.getMonth()===Number(m)-1&&date.getDate()===Number(d)){
+     currentDay=d;currentMonth=m;selectedNoteYear=Number(y);textarea=getMonthlyTextarea(m);
+     if(textarea){textarea.value=readNoteForDate(day);showSelectedPreviousYear();updateVoiceControlsForSelectedDate();}
+    }
+   }
+   requestAnimationFrame(()=>requestAnimationFrame(()=>{scrollTo({top:Number(y)||0,behavior:'instant'});track();}));
+  }
+  track();if(drafts().length)list();
+ }
+ function start(){
+  discardRemoved();ready=true;
+  const prior=state.api&&active(state.api);
+  // A session that reached the chooser but did not select an apiary is still open.
+  // Legacy session records without an apiary are accepted when explicitly dirty.
+  if(state.clean===false||drafts().length){
+   paused=true;
+   const stamp=Number.isFinite(state.at)?new Date(state.at).toLocaleString('pl-PL'):'';
+   ask(state.clean?'Zachowane szkice':'Poprzednia sesja nie została zakończona',
+   (prior?prior.name+(state.hive?' · ul '+state.hive:'')+'\n':'')+
+   (stamp?stamp+'\n':'')+'Zachowane szkice: '+drafts().length+
+   '\nPrzywrócenie nie zatwierdzi żadnego wpisu.',
+   [['Przywróć sesję',()=>{state.clean=false;restore();}],['Rozpocznij nową',()=>{state={drafts:state.drafts};paused=false;track();}]]);
+  }else{paused=false;state={drafts:{}};track();}
+ }
+ async function lock(k){
+  if(!usingLocks)return true;
+  try{
+   return await new Promise((ok,no)=>navigator.locks.request(k,{ifAvailable:true},l=>{
+    ok(!!l);if(l)return new Promise(()=>{});
+   }).catch(no));
+  }catch(e){usingLocks=false;return false;}
+ }
+ function setupChannel(){
+  if(channel||typeof BroadcastChannel!=='function')return;
+  try{
+   channel=new BroadcastChannel('bee-safe3-presence');
+   channel.addEventListener('message',e=>{
+    if(e.data?.query&&key)channel.postMessage({reply:e.data.query,key});
+   });
+  }catch(_){}
+ }
+ async function activeTabs(){
+  setupChannel();
+  const live=new Set();
+  if(!channel)return live;
+  const query=newKey();
+  const receive=e=>{if(e.data?.reply===query&&typeof e.data.key==='string')live.add(e.data.key);};
+  channel.addEventListener('message',receive);channel.postMessage({query});
+  await delay(180);channel.removeEventListener('message',receive);return live;
+ }
+ async function init(){
+  const uid=owner(),preferred=getTabKey();
+  const candidates=Object.keys(localStorage).filter(k=>k.startsWith(prefix)).map(k=>{
+   try{return [k,JSON.parse(localStorage.getItem(k))]}catch{return [k,null]}
+  }).filter(([,v])=>v?.drafts&&typeof v.drafts==='object'&&(!v.owner||v.owner===uid)&&(v.clean===false||Object.keys(v.drafts).length))
+    .sort((a,b)=>(b[0]===preferred)-(a[0]===preferred)||(Number(b[1].at)||0)-(Number(a[1].at)||0));
+  setupChannel();
+  if(usingLocks){
+   // A previous page can be completing unload. Retry once before creating a new session.
+   for(let pass=0;pass<2&&usingLocks&&!key;pass++){
+    if(pass&&candidates.length)await delay(220);
+    for(const [k,v] of candidates){if(await lock(k)){key=k;state=v;break;}if(!usingLocks)break;}
+   }
+  }
+  if(!usingLocks&&!key&&candidates.length){
+   // HTTP and browsers without Web Locks: avoid reusing a responding live tab's record.
+   const live=await activeTabs();
+   const candidate=candidates.find(([k])=>!live.has(k));
+   if(candidate){[key,state]=candidate;}
+  }
+  if(!key){
+   key=newKey();state={drafts:{}};
+   if(usingLocks)await lock(key);
+  }
+  setTabKey(key);start();
+ }
+ dialog.oncancel=e=>{e.preventDefault();if(!paused)dialog.close();};
+ $('safe3-drafts').onclick=list;
+ for(const ev of ['input','change'])document.addEventListener(ev,capture);
+ window.addEventListener('bee-apiary-selected',track);
+ window.addEventListener('bee-apiary-chooser-open',track);
+ for(const ev of ['scroll','click','toggle'])document.addEventListener(ev,()=>{clearTimeout(timer);timer=setTimeout(track,250);},true);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)track();});
+ window.addEventListener('pagehide',track);
+ window.addEventListener('pageshow',e=>{
+  if(e.persisted&&ready&&!paused){track();start();}
+ });
+ document.addEventListener('freeze',track);
+ window.addEventListener('storage',e=>{if(ready&&e.key?.startsWith('bee-apiary-purge-v1:')&&discardRemoved())persist();});
+ window.addEventListener('beforeunload',e=>{track();if(!paused&&!window.beeExitPaused&&failed){e.preventDefault();e.returnValue=true;}});
+ init().catch(e=>{console.warn('Odzyskiwanie sesji:',e);ready=true;paused=false;warn();});
+ return {build,saved,track,recording:()=>activeVoiceRecorder&&activeVoiceRecorder.state!=='inactive',stop:()=>s6StopScan(),
+ finish(){paused=true;state.clean=true;if(drafts().length)persist();else if(key)localStorage.removeItem(key);},
+ resume(){paused=false;state.clean=false;track();},
+ purge(id){for(const k of Object.keys(localStorage).filter(k=>k.startsWith(prefix))){
+  let v;try{v=k===key?state:JSON.parse(localStorage.getItem(k));}catch(_){continue;}
+  if(!v?.drafts)continue;
+  for(const [dk,d] of Object.entries(v.drafts))if(d?.api===id)delete v.drafts[dk];
+  if(v.api===id){delete v.api;delete v.date;delete v.hive;}
+  localStorage.setItem(k,JSON.stringify(v));
+ }buttons();}
+ };
+})();
+window.beeSafe3=safeV3;
+
   startCalendarClock();
 
   const hivesCountInput = document.getElementById("hivesCount");
@@ -7101,7 +7408,7 @@ if ("serviceWorker" in navigator) {
     try{
       const storage={};
       for(let i=0;i<localStorage.length;i++){
-        const key=localStorage.key(i); storage[key]=localStorage.getItem(key);
+        const key=localStorage.key(i); if(key?.startsWith("bee-safe3:"))continue;storage[key]=localStorage.getItem(key);
       }
       const db=await openBackupVoiceDb();
       const records=await getAllVoice(db);
@@ -7201,7 +7508,7 @@ if ("serviceWorker" in navigator) {
     }
     profile.updatedAt=new Date().toISOString();profiles[key]=profile;
     try{saveHiveProfiles(profiles);}catch(e){status('Błąd zapisu: '+e.message);return;}
-    reset();beeRenderInspectionHistory();if(typeof renderHiveCards==='function')renderHiveCards();if(typeof window.beeGrowthRender==='function')window.beeGrowthRender();
+    if(!editingId)window.beeSafe3?.saved("inspection");reset();beeRenderInspectionHistory();if(typeof renderHiveCards==='function')renderHiveCards();if(typeof window.beeGrowthRender==='function')window.beeGrowthRender();
     status('Przegląd zapisany w karcie ula '+key+'.');
   }
   function render(){
@@ -7281,7 +7588,7 @@ if ("serviceWorker" in navigator) {
   const rows=read(source);
   if(editing){const task=rows.find(x=>x.id===editing);if(!task){reset();msg('Nie znaleziono zadania.');return;}if(JSON.stringify(task)!==editingSnapshot){msg('Zadanie zmieniło się podczas edycji. Anuluj i otwórz aktualną wersję.');return;}Object.assign(task,{title,date,hive,priority,notes,updatedAt:new Date().toISOString()});}
   else rows.push({id:'task-'+Date.now()+'-'+Math.random().toString(36).slice(2),title,date,hive,priority,notes,status:'open',createdAt:new Date().toISOString()});
-  try{write(rows,source);reset();render();msg('Zadanie zapisane.');}catch(e){msg('Nie udało się zapisać: '+e.message);}
+  try{write(rows,source);if(!editing)window.beeSafe3?.saved("task");reset();render();msg('Zadanie zapisane.');}catch(e){msg('Nie udało się zapisać: '+e.message);}
  }
  async function update(id,action,source=apiary()){
   const originalKey=key(source),originalRaw=localStorage.getItem(originalKey);const rows=read(source),task=rows.find(x=>x.id===id);if(!task)return;
@@ -7569,7 +7876,7 @@ if ("serviceWorker" in navigator) {
   function dbOpen(){return new Promise((ok,no)=>{const r=indexedDB.open('KalendarzPszczelarski2026',1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('voiceNotes'))r.result.createObjectStore('voiceNotes',{keyPath:'key'});};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);r.onblocked=()=>no(Error('Zamknij pozostałe karty aplikacji.'));});}
   function voiceAll(db){return new Promise((ok,no)=>{const tx=db.transaction('voiceNotes','readonly'),r=tx.objectStore('voiceNotes').getAll();r.onsuccess=()=>ok(r.result||[]);r.onerror=()=>no(r.error);});}
   function b64(bytes){let out='';for(let i=0;i<bytes.length;i+=16384)out+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(out);}
-  async function snapshot(db){const storage={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);storage[k]=localStorage.getItem(k);}const voice=[];for(const r of await voiceAll(db)){if(!(r.blob instanceof Blob))throw Error('Nie można wykonać kopii nagrania '+r.key);voice.push({key:r.key,dateKey:r.dateKey||'',mimeType:r.mimeType||r.blob.type||'audio/webm',updatedAt:r.updatedAt||'',base64:b64(new Uint8Array(await r.blob.arrayBuffer()))});}return {format:'bee-assistant-pro-backup',version:1,createdAt:new Date().toISOString(),storage,voice};}
+  async function snapshot(db){const storage={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith("bee-safe3:"))continue;storage[k]=localStorage.getItem(k);}const voice=[];for(const r of await voiceAll(db)){if(!(r.blob instanceof Blob))throw Error('Nie można wykonać kopii nagrania '+r.key);voice.push({key:r.key,dateKey:r.dateKey||'',mimeType:r.mimeType||r.blob.type||'audio/webm',updatedAt:r.updatedAt||'',base64:b64(new Uint8Array(await r.blob.arrayBuffer()))});}return {format:'bee-assistant-pro-backup',version:1,createdAt:new Date().toISOString(),storage,voice};}
   function download(data,name){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),120000);}
   function validate(data){if(!data||data.format!=='bee-assistant-pro-backup'||data.version!==1||!data.storage||Array.isArray(data.storage)||typeof data.storage!=='object'||!Array.isArray(data.voice))throw Error('Niepoprawny format pliku.');if(Object.keys(data.storage).length>100000||data.voice.length>10000)throw Error('Za dużo danych.');for(const [k,v] of Object.entries(data.storage))if(typeof v!=='string'||['__proto__','constructor','prototype'].includes(k))throw Error('Nieprawidłowy klucz danych.');const seen=new Set();for(const v of data.voice){if(!v||typeof v.key!=='string'||!v.key||typeof v.base64!=='string'||seen.has(v.key)||!/^[A-Za-z0-9+/]*={0,2}$/.test(v.base64))throw Error('Niepoprawne nagranie.');seen.add(v.key);}}
   function init(){const file=$('bee-backup-file'),preview=$('bee-controlled-preview'),apply=$('bee-controlled-apply'),status=$('bee-controlled-status');if(!file||!preview||!apply||!status)return;
@@ -8204,7 +8511,7 @@ if ("serviceWorker" in navigator) {
 <section id="bee-hive-cloud-sync" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5">
 <h3>🐝 Synchronizacja kart uli — Android ↔ Windows</h3>
 <p style="font-size:13px">Oddzielna od notatek kalendarza. Przed pierwszym użyciem wykonaj kopie JSON na obu urządzeniach. Różnych wersji kart nie nadpisujemy automatycznie.</p>
-<button type="button" id="bee-hive-cloud-run" style="padding:10px;background:#fff1bd;border:1px solid #c49a20;border-radius:7px">🔄 Synchronizuj karty uli</button>
+<button type="button" id="bee-hive-cloud-run" style="padding:10px;background:#fff1bd;border:1px solid #c49a20;border-radius:7px">🔄 Synchronizuj pasieki i karty uli</button><p>Nowe pasieki pojawią się na drugim urządzeniu po synchronizacji kart na obu urządzeniach. Późniejsze zmiany nazw i GPS synchronizuj w panelu lokalizacji.</p><p id="bee-sync-hold" role="status" style="overflow-wrap:anywhere"></p>
 <button type="button" id="bee-hive-cloud-auto" style="padding:10px;background:#fff1bd;border:1px solid #c49a20;border-radius:7px;margin:5px">Automatyczna synchronizacja: WYŁ.</button>
 <div id="bee-hive-cloud-status" style="white-space:pre-wrap;font-size:13px;margin-top:9px">Oczekiwanie na synchronizację kart uli.</div>
 <div id="bee-hive-cloud-conflicts"></div>
@@ -8219,8 +8526,8 @@ window.beeSyncPro=(()=>{
  function render(){const e=document.getElementById('bee-sync-pro-report');if(e)e.textContent=device+' | '+(navigator.onLine?'Online':'Offline')+'\nOczekujące próby: '+Object.keys(read(pendingKey,{})).join(', ')+'\n'+read(key,[]).slice(0,12).map(x=>x.time+' '+x.module+': '+x.result).join('\n');}
  function mark(n,result){put(key,[{time:new Date().toISOString(),module:n,result},...read(key,[])].slice(0,30));render();}
  function enqueue(n){const p=read(pendingKey,{});p[n]={...p[n],time:Date.now(),attempts:p[n]?.attempts||0,token:crypto.randomUUID()};put(pendingKey,p);return p[n].token;}
- async function execute(n,fn){if(window.beeApiaryPurgeBusy)return false;const existing=read(pendingKey,{})[n];const token=!active&&existing?.token?existing.token:enqueue(n);if(active||Object.values(window.beeExitModules||{}).some(m=>m.busy()))return false;active=true;const work=async()=>{try{if(!navigator.onLine)return false;const queued=read(pendingKey,{});if(queued[n]?.token===token){queued[n].attempts++;put(pendingKey,queued);}window.beeV9.budget();if(!await window.beeSafetyBackup())throw Error('Brak zweryfikowanej kopii przed synchronizacją');const result=await fn();if(!await window.beeSafetyBackup())throw Error('Brak kopii po synchronizacji');if(!result?.ok){mark(n,result?.conflicts?'Konflikty — wymagają sprawdzenia':'Brak potwierdzenia modułu');return false;}const p=read(pendingKey,{});if(p[n]?.token===token)delete p[n];put(pendingKey,p);mark(n,'Potwierdzono zakończenie modułu');return true;}catch(e){mark(n,'Wstrzymano: '+e.message);return false;}};try{return await (navigator.locks?navigator.locks.request('bee-sync-pro',{ifAvailable:true},lock=>lock?work():false):work());}catch(e){mark(n,'Błąd blokady: '+e.message);return false;}finally{active=false;render();}}
- async function runAll(){if(all||active)return;all=true;const btn=document.getElementById('bee-sync-pro-all');if(btn)btn.disabled=true;try{for(const [n,m] of Object.entries(window.beeExitModules||{})){if(window.beeExitPaused)break;enqueue(n);try{await m.manual();}catch(e){mark(n,'Błąd modułu: '+e.message);}}}finally{all=false;if(btn)btn.disabled=false;render();}}
+ async function execute(n,fn){if(window.beeApiaryPurgeBusy)return false;const existing=read(pendingKey,{})[n];const token=!active&&existing?.token?existing.token:enqueue(n);if(active||Object.values(window.beeExitModules||{}).some(m=>m.busy()))return false;active=true;const work=async()=>{try{if(!navigator.onLine)return false;const queued=read(pendingKey,{});if(queued[n]?.token===token){queued[n].attempts++;put(pendingKey,queued);}window.beeV9.budget();if(!await window.beeSafetyBackup())throw Error('Brak zweryfikowanej kopii przed synchronizacją');const result=await fn();if(!await window.beeSafetyBackup())throw Error('Brak kopii po synchronizacji');if(!result?.ok){mark(n,result?.conflicts?'Konflikty — wymagają sprawdzenia':'Brak potwierdzenia modułu');return false;}const p=read(pendingKey,{});if(p[n]?.token===token)delete p[n];put(pendingKey,p);mark(n,window.beeApiaryPurge?.pendingIds().size?'Zakończono z pominięciem pasiek objętych usuwaniem':'Potwierdzono zakończenie modułu');return true;}catch(e){mark(n,'Wstrzymano: '+e.message);return false;}};try{return await (navigator.locks?navigator.locks.request('bee-sync-pro',{ifAvailable:true},lock=>lock?work():false):work());}catch(e){mark(n,'Błąd blokady: '+e.message);return false;}finally{active=false;render();}}
+ async function runAll(){if(all||active)return;all=true;const btn=document.getElementById('bee-sync-pro-all');if(btn)btn.disabled=true;try{for(const [n,m] of Object.entries(window.beeExitModules||{}).sort(([a],[b])=>Number(b==="hives")-Number(a==="hives"))){if(window.beeExitPaused)break;enqueue(n);try{await m.manual();}catch(e){mark(n,'Błąd modułu: '+e.message);}}}finally{all=false;if(btn)btn.disabled=false;render();}}
  async function retry(){if(all||active||window.beeExitPaused||document.hidden||!navigator.onLine)return;all=true;try{for(const n of Object.keys(read(pendingKey,{}))){const m=window.beeExitModules[n];if(m&&!window.beeExitPaused){try{await m.manual();}catch(e){mark(n,'Błąd ponowienia: '+e.message);}}}}finally{all=false;render();}}
  setInterval(retry,120000);window.addEventListener('online',retry);
  function init(){const panel=document.createElement('details');panel.id='bee-sync-pro-collapsible';panel.style.cssText='margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px';panel.innerHTML='<summary style="cursor:pointer;font-weight:bold;padding:10px 0">☁️ BEE FIREBASE SYNC PRO</summary><button type="button" id="bee-sync-pro-all">Synchronizuj wszystkie dane</button><button type="button" id="bee-sync-pro-ack">Potwierdź sprawdzenie raportów</button><pre id="bee-sync-pro-report" style="white-space:pre-wrap"></pre>';document.body.appendChild(panel);window.addEventListener('load',()=>document.body.appendChild(panel),{once:true});document.getElementById('bee-sync-pro-all').onclick=runAll;document.getElementById('bee-sync-pro-ack').onclick=()=>{if(confirm('Czy sprawdzono raporty wszystkich modułów?')){render();}};render();}
@@ -8262,7 +8569,7 @@ window.beeV9=(()=>{
 "use strict";
 const $=id=>document.getElementById(id), status=$("bee-live-status"), panel=$("bee-live-sync");
 const P="bee-live-sync:", FLAG=P+"enabled", BASE=P+"baseline";
-const noteKey=k=>/^(?:(?:pasieka_\d+|default|shared)_)?\d{2}\.\d{2}\.\d{4}$/.test(k);
+const noteKey=k=>/^(?:(?:pasieka_(?:user_)?\d+|default|shared)_)?\d{2}\.\d{2}\.\d{4}$/.test(k);
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const say=x=>{status.textContent="V9.7 WSPÓLNY KALENDARZ | "+new Date().toLocaleTimeString("pl-PL")+" | Auto: "+(running?"WŁ.":"WYŁ.")+"\n"+x;};
 const refreshNotes=keys=>{
@@ -8273,7 +8580,7 @@ const refreshNotes=keys=>{
 const capture=()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(noteKey(k))o[k]=localStorage.getItem(k);}return o;};
 const digest=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,"0")).join("");
 const baseline={};try{const old=JSON.parse(localStorage.getItem(BASE)||"{}");for(const [k,v] of Object.entries(old))if(noteKey(k)&&typeof v==="string")baseline[k]=v;}catch(_){}
-const persist=()=>{let stored={};try{stored=JSON.parse(localStorage.getItem(BASE)||"{}");}catch(_){}Object.assign(stored,baseline);for(const [k,v] of Object.entries(stored))if(window.beeApiaryPurge?.skipKey(k,v)){delete stored[k];delete baseline[k];}localStorage.setItem(BASE,JSON.stringify(stored));};
+const persist=()=>{let stored={};try{stored=JSON.parse(localStorage.getItem(BASE)||"{}");}catch(_){}Object.assign(stored,baseline);for(const [k,v] of Object.entries(stored))if(window.beeApiaryPurge?.skipKey(k,v)&&!window.beeApiaryPurge.pendingIds().has(window.beeApiaryPurge.keyId(k,v))){delete stored[k];delete baseline[k];}localStorage.setItem(BASE,JSON.stringify(stored));};
 let db,auth,fs,busy=false,running=false,timer=null,conflicts=[],lastAttempt=0;
 let unsubscribe=null, liveCloud=null, liveUid=null, pending=false, retryAt=0, lastLocal="", listenerGeneration=0, listenerStarted=0;
 function stopLive(){listenerGeneration++;if(unsubscribe)unsubscribe();unsubscribe=null;liveCloud=null;liveUid=null;}
@@ -8350,7 +8657,7 @@ async function resolve(c,mode){
 }
 async function sync(manual=false){return window.beeSyncPro.execute("notes",()=>syncCore(manual));}
 async function syncCore(manual=false){
- if(busy||!running)return;
+ if(busy||(!running&&!manual))return;
  if(!navigator.onLine){say("Brak internetu — notatki pozostają lokalnie.");return;}
  busy=true;lastAttempt=Date.now();pending=false;
  const changedKeys=[];
@@ -8374,11 +8681,11 @@ async function syncCore(manual=false){
    if(page===29)throw Error("Zbyt wiele dokumentów do pełnego odczytu — synchronizacja przerwana bez zmian.");
   }
   }
-  if(auth.currentUser?.uid!==user.uid||!running)throw Error("Synchronizacja przerwana — zmiana konta lub wyłączenie.");
+  if(auth.currentUser?.uid!==user.uid||(!running&&!manual))throw Error("Synchronizacja przerwana — zmiana konta lub wyłączenie.");
   const local=capture();lastLocal=JSON.stringify(local);let uploaded=0,downloaded=0,unchanged=0;conflicts=[];
   for(const k of new Set([...Object.keys(local),...cloud.keys()])){
    const lv=own(local,k)?local[k]:null,rv=cloud.has(k)?cloud.get(k):null;if(window.beeApiaryPurge?.skipKey(k,lv)||window.beeApiaryPurge?.skipKey(k,rv))continue;
-   if(auth.currentUser?.uid!==user.uid||!running)throw Error("Synchronizacja przerwana.");
+   if(auth.currentUser?.uid!==user.uid||(!running&&!manual))throw Error("Synchronizacja przerwana.");
    if(localStorage.getItem(k)!==lv){pending=true;continue;}
    const hasBase=own(baseline,k),bv=hasBase?baseline[k]:null;
    if(lv===rv){if(lv!==null)baseline[k]=lv;unchanged++;continue;}
@@ -8434,7 +8741,7 @@ async function start(){
 window.beeExitModules.notes={busy:()=>busy,run:()=>running?sync(true):Promise.resolve(),manual:()=>sync(true)};
 $("bee-live-enable").addEventListener("click",start);
 $("bee-live-disable").addEventListener("click",()=>{running=false;stopLive();if(timer!==null)clearInterval(timer);timer=null;localStorage.removeItem(FLAG);say("Synchronizacja wyłączona. Notatki pozostają na urządzeniu.");});
-$("bee-live-check").addEventListener("click",()=>running?sync(true):start());
+$("bee-live-check").addEventListener("click",()=>sync(true));
 window.addEventListener("online",autoTick);
 window.addEventListener("offline",autoTick);
 document.addEventListener("visibilitychange",autoTick);
@@ -8448,11 +8755,11 @@ if(localStorage.getItem(FLAG)==="1"){running=true;arm();autoTick();}
 "use strict";
 const $=id=>document.getElementById(id), status=$("bee-hive-cloud-status"), conflictsBox=$("bee-hive-cloud-conflicts");
 const BASE="bee-hive-cloud:baseline-v1", prefix="bee-hive-cloud:";
-const valid=k=>/^bee-hive-(?:profiles|deleted|count):(?:pasieka_\d+|default)$/.test(k)||/^bee-hive-owner:\d+$/.test(k);
+const valid=k=>/^bee-hive-(?:profiles|deleted|count):(?:pasieka_(?:user_)?\d+|default)$/.test(k)||/^bee-hive-owner:\d+$/.test(k);
 const getLocal=()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(valid(k))o[k]=localStorage.getItem(k);}return o;};
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 let baseline={};try{const v=JSON.parse(localStorage.getItem(BASE)||"{}");if(v&&typeof v==="object")for(const [k,x] of Object.entries(v))if(valid(k)&&typeof x==="string")baseline[k]=x;}catch(_){}
-const persist=()=>{for(const [k,v] of Object.entries(baseline))if(window.beeApiaryPurge?.skipKey(k,v))delete baseline[k];localStorage.setItem(BASE,JSON.stringify(baseline));};
+const persist=()=>{for(const [k,v] of Object.entries(baseline))if(window.beeApiaryPurge?.skipKey(k,v)&&!window.beeApiaryPurge.pendingIds().has(window.beeApiaryPurge.keyId(k,v)))delete baseline[k];localStorage.setItem(BASE,JSON.stringify(baseline));};
 const digest=async x=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(x))),v=>v.toString(16).padStart(2,"0")).join("");
 let db,auth,fs,busy=false,conflicts=[];
 async function setup(){
@@ -8467,6 +8774,7 @@ function refresh(){
   if(typeof window.renderHiveCards==="function")window.renderHiveCards();
   if(typeof window.loadHiveEditor==="function")window.loadHiveEditor();
   if(typeof window.renderHiveHistory==="function")window.renderHiveHistory();
+  if(typeof window.stage5Render==="function")window.stage5Render();
  }catch(e){console.warn("Odświeżenie kart uli:",e);}
 }
 function showConflicts(){
@@ -8514,6 +8822,8 @@ let observed="",pending=false,dirty=false;
 const fingerprint=()=>JSON.stringify(canonical(getLocal()));
 const editing=()=>dirty||!!document.activeElement?.closest("#hive-editor");
 document.addEventListener("input",e=>{if(e.target.closest?.("#hive-editor"))dirty=true;});
+document.addEventListener("bee:hive-editor-dirty",()=>{dirty=true;});
+for(const event of ["bee:hive-editor-saved","bee:hive-editor-loaded"])document.addEventListener(event,()=>{dirty=false;pending=true;});
 // A saved profile change is detected by the polling loop; do not reload an active editor.
 function safeRefresh(){if(!editing())refresh();else pending=true;}
 async function resolve(c,mode){
@@ -8552,15 +8862,16 @@ async function syncCore(automatic=false){
  try{
   await setup();const user=auth.currentUser;if(!user)throw Error("Zaloguj się przez Google w panelu Firebase.");
   window.beeV9.account(user.uid);await window.beeApiaryPurge?.syncCheck(fs,auth,db,user.uid);window.beeV9.check();const col=fs.collection(db,"users",user.uid,"hiveSyncKeys");
-  const cloud=new Map();let cursor=null;
-  if(automatic){const snap=await window.beeV9.collectionRead(fs,auth,col,true,enabled);if(snap.size>6000)throw Error("Zbyt dużo danych kart.");snap.forEach(d=>{const v=d.data();if(valid(v.key)&&typeof v.value==="string")cloud.set(v.key,v.value);});}else for(let page=0;page<20;page++){
+  const cloud=new Map(),directoryDocs=[];let cursor=null;
+  if(automatic){const snap=await window.beeV9.collectionRead(fs,auth,col,true,enabled);if(snap.size>6000)throw Error("Zbyt dużo danych kart.");snap.forEach(d=>{const v=d.data();if(d.id.startsWith("_apiary_directory_v1_"))directoryDocs.push(d);else if(valid(v.key)&&typeof v.value==="string")cloud.set(v.key,v.value);});}else for(let page=0;page<20;page++){
    let q=fs.query(col,fs.orderBy(fs.documentId()),fs.limit(300));
    if(cursor)q=fs.query(col,fs.orderBy(fs.documentId()),fs.startAfter(cursor),fs.limit(300));
    const snap=await fs.getDocsFromServer(q);
-   snap.forEach(d=>{const v=d.data();if(valid(v.key)&&typeof v.value==="string")cloud.set(v.key,v.value);});
+   snap.forEach(d=>{const v=d.data();if(d.id.startsWith("_apiary_directory_v1_"))directoryDocs.push(d);else if(valid(v.key)&&typeof v.value==="string")cloud.set(v.key,v.value);});
    if(snap.size<300)break;cursor=snap.docs[snap.docs.length-1];
    if(page===19)throw Error("Zbyt dużo danych — synchronizacja wstrzymana.");
   }
+  const directoryReport=await window.beeApiaryPurge.directory(fs,auth,db,user.uid,directoryDocs);
   const local=getLocal();let sent=0,received=0,same=0;conflicts=[];
   for(const k of new Set([...Object.keys(local),...cloud.keys()])){
    const lv=own(local,k)?local[k]:null,rv=cloud.has(k)?cloud.get(k):null,bv=own(baseline,k)?baseline[k]:null;if(window.beeApiaryPurge?.skipKey(k,lv)||window.beeApiaryPurge?.skipKey(k,rv))continue;
@@ -8607,7 +8918,7 @@ async function syncCore(automatic=false){
    conflicts.push({key:k,local:lv,remote:rv});
   }
   persist();if(received)safeRefresh();showConflicts();
-  status.textContent="Karty uli — wysłano: "+sent+" | pobrano: "+received+" | zgodne: "+same+" | konflikty: "+conflicts.length+
+  status.textContent=directoryReport+"\nKarty uli — wysłano: "+sent+" | pobrano: "+received+" | zgodne: "+same+" | konflikty: "+conflicts.length+
    "\nKonto: "+(user.email||user.uid)+" | "+new Date().toLocaleTimeString("pl-PL")+
    (conflicts.length?"\n⚠️ Różne wersje wymagają ręcznego wyboru. Nie usuwaj danych z żadnego urządzenia.":"");
  return {ok:(conflicts.length)===0,conflicts:(conflicts.length)};
@@ -8626,7 +8937,7 @@ async function autoCheck(force=false){
  lastAttempt=Date.now();pending=false;await sync(true);observed=fingerprint();
 }
 window.beeExitModules.hives={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve(),manual:()=>sync()};
-$("bee-hive-cloud-run").addEventListener("click",()=>{dirty=false;sync();});
+$("bee-hive-cloud-run").addEventListener("click",()=>sync());
 toggle.addEventListener("click",()=>{if(enabled())localStorage.removeItem(AUTO);else if(confirm("Włączyć automatyczną synchronizację? Wykonaj kopie JSON obu urządzeń.")){localStorage.setItem(AUTO,"1");pending=true;autoCheck(true);}updateToggle();});
 observed=fingerprint();updateToggle();setInterval(()=>autoCheck(),3000);
 window.addEventListener("online",()=>{pending=true;autoCheck(true);});
@@ -8643,7 +8954,7 @@ if(enabled())autoCheck(true);
 const button=document.getElementById('bee-voice-sync-run'),status=document.getElementById('bee-voice-sync-status');
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
 const keyHash=k=>hash(new TextEncoder().encode(k));
-const valid=k=>typeof k==='string'&&/^(?:(?:pasieka_\d+|default)_)?\d{2}\.\d{2}\.\d{4}$/.test(k);
+const valid=k=>typeof k==='string'&&/^(?:(?:pasieka_(?:user_)?\d+|default)_)?\d{2}\.\d{2}\.\d{4}$/.test(k);
 const CHUNK=600000,MAX=12000000;
 function read(db,key){return new Promise((ok,no)=>{const t=db.transaction('voiceNotes','readonly'),r=key===undefined?t.objectStore('voiceNotes').getAll():t.objectStore('voiceNotes').get(key);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});}
 function add(db,record){return new Promise((ok,no)=>{const t=db.transaction('voiceNotes','readwrite');t.objectStore('voiceNotes').add(record);t.oncomplete=ok;t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});}
@@ -8749,7 +9060,7 @@ setInterval(()=>{if(!document.hidden&&navigator.onLine)schedule();},120000);
 <script type="module">
 (()=>{
 const status=document.getElementById('fin-sync-status'),button=document.getElementById('fin-sync-run'),toggle=document.getElementById('fin-sync-auto');
-const valid=k=>/^bee-finance-records:pasieka_\d+$/.test(k);let busy=false,fs,auth,db;
+const valid=k=>/^bee-finance-records:pasieka_(?:user_)?\d+$/.test(k);let busy=false,fs,auth,db;
 const read=k=>{const a=JSON.parse(localStorage.getItem(k)||'[]');if(!Array.isArray(a)||a.some(x=>!x||typeof x.id!=='string'||!x.id)||new Set(a.map(x=>x.id)).size!==a.length)throw Error('Nieprawidłowe lub starsze wpisy: '+k);return a;};
 const canon=x=>JSON.stringify(x,(_k,v)=>v && typeof v==='object' && !Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const eq=(a,b)=>canon(a)===canon(b);
@@ -8761,7 +9072,7 @@ const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');
 const baseKey='bee-fin-sync-v6:'+uid;
 window.beeV9.account(uid);await window.beeApiaryPurge?.syncCheck(fs,auth,db,uid);const base=JSON.parse(localStorage.getItem(baseKey)||'{}');window.beeV9.check();const col=fs.collection(db,'users',uid,'financeSyncV6');const snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled);guard();const remote=new Map();for(const d of snap.docs){const r=d.data();if(window.beeApiaryPurge?.skipKey(r.key,null))continue;if(!valid(r.key)||typeof r.id!=='string'||(!r.deleted&&(!r.value||r.value.id!==r.id)))throw Error('Nieprawidłowy wpis w chmurze.');remote.set(JSON.stringify([r.key,r.id]),r);}
 const keys=new Set([...Object.keys(localStorage).filter(valid),...Object.keys(base).filter(valid),...Array.from(remote.values(),r=>r.key)]);let sent=0,received=0,same=0,conflicts=[];const panel=document.getElementById("fin-conflicts");panel.replaceChildren();
-for(const k of keys){if(window.beeApiaryPurge?.skipKey(k,null)){delete base[k];continue;}const initial=localStorage.getItem(k),a=read(k),local=new Map(a.map(x=>[x.id,x])),b=new Map((base[k]||[]).map(x=>[x.id,x.value]));const ids=new Set([...local.keys(),...b.keys(),...Array.from(remote.values()).filter(r=>r.key===k).map(r=>r.id)]);const next=new Map(local),nb=new Map(b);
+for(const k of keys){if(window.beeApiaryPurge?.skipKey(k,null))continue;const initial=localStorage.getItem(k),a=read(k),local=new Map(a.map(x=>[x.id,x])),b=new Map((base[k]||[]).map(x=>[x.id,x.value]));const ids=new Set([...local.keys(),...b.keys(),...Array.from(remote.values()).filter(r=>r.key===k).map(r=>r.id)]);const next=new Map(local),nb=new Map(b);
 for(const id of ids){guard();const l=local.get(id)||null, r=remote.get(JSON.stringify([k,id])),v=r&&!r.deleted?r.value:null,old=b.get(id)||null;const known=b.has(id);if(eq(l,v)){if(l||r||known)nb.set(id,l);same++;continue;}
 const upload=(!r&&!known&&l)||(known&&eq(v,old)&&!eq(l,old));const download=(!known&&!l&&r)||(known&&eq(l,old)&&!eq(v,old));
 if(upload){const ref=fs.doc(col,await hash(JSON.stringify([k,id])));await fs.runTransaction(db,async tx=>{const s=await tx.get(ref);guard();if(localStorage.getItem(k)!==initial)throw Error('Dane lokalne zmieniły się — ponów.');if(s.exists()!==!!r||(r&&!eq(s.data(),r)))throw Error('Dane w chmurze zmieniły się — ponów.');tx.set(ref,{key:k,id,deleted:!l,value:l});});nb.set(id,l);sent++;}
@@ -8779,7 +9090,7 @@ const enabled=()=>localStorage.getItem('bee-fin-auto-v6')==='1';const label=()=>
 <script type="module">
 (()=>{
 const $=id=>document.getElementById(id),status=$('wh-status'),panel=$('wh-conflicts'),buttons=['wh-run','wh-resolve','wh-auto'].map($);let busy=false,auth,db,fs,timer=null,pending=false;
-const prefix='bee-stage6-', types=['inventory','movements'], valid=id=>/^(pasieka_\d+|default)$/.test(id), key=(id,t)=>prefix+t+':'+id;
+const prefix='bee-stage6-', types=['inventory','movements'], valid=id=>/^(pasieka_(?:user_)?\d+|default)$/.test(id), key=(id,t)=>prefix+t+':'+id;
 const canon=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v),eq=(a,b)=>canon(a)===canon(b);
 function validate(x){if(!x||types.some(t=>!Array.isArray(x[t])||x[t].some(r=>!r||typeof r.id!=='string'||!r.id||(r.qty===null||r.qty===undefined||typeof r.qty==='boolean'||String(r.qty).trim()===''||!Number.isFinite(Number(r.qty))||Number(r.qty)<0))||new Set(x[t].map(r=>r.id)).size!==x[t].length))throw Error('Nieprawidłowe dane magazynu.');return x;}
 const read=id=>validate(Object.fromEntries(types.map(t=>[t,JSON.parse(localStorage.getItem(key(id,t))||'[]')]))), empty=x=>types.every(t=>!x[t].length);
@@ -8791,17 +9102,20 @@ function lock(v){busy=v;buttons.forEach(b=>b.disabled=v);}
 async function sync(resolve=false,automaticMode=false){return window.beeSyncPro.execute("warehouse",()=>syncCore(resolve,automaticMode));}
 async function syncCore(resolve=false,automaticMode=false){if(busy)return;if(!navigator.onLine){status.textContent='Offline — dane pozostają lokalnie.';return;}lock(true);panel.replaceChildren();try{
 if(!db){({auth,db}=await window.beeFirebase.prepare());fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);}await auth.authStateReady();const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się do Firebase.');const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');};
-window.beeV9.account(uid);await window.beeApiaryPurge?.syncCheck(fs,auth,db,uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'warehouseSyncV7'),snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled,()=>schedule(0));guard();const remote=new Map(snap.docs.filter(d=>d.id==='pasieka_1'||!window.beeApiaryPurge?.blocked(d.id)).map(d=>{let v=validate(d.data().value);if(d.id==='pasieka_1')for(const id of window.beeApiaryPurge?.ids()||[])v=window.beeApiaryPurge.warehouseValue(v,id);return [d.id,v];}));const baseKey='bee-wh-base-v7:'+uid,base=JSON.parse(localStorage.getItem(baseKey)||'{}');const ids=new Set([...Object.keys(localStorage).filter(k=>/^bee-stage6-(inventory|movements):/.test(k)).map(k=>k.split(':')[1]),...remote.keys(),...Object.keys(base)]);let sent=0,received=0,same=0,conflicts=0;
+window.beeV9.account(uid);await window.beeApiaryPurge?.syncCheck(fs,auth,db,uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'warehouseSyncV7'),snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled,()=>schedule(0));guard();const held=window.beeApiaryPurge.pendingIds();
+const affected=x=>x?.movements?.some(m=>held.has(m.apiary));
+const deferShared=held.size>0&&(affected(read('pasieka_1'))||snap.docs.some(d=>d.id==='pasieka_1'&&affected(d.data().value)));
+const remote=new Map(snap.docs.filter(d=>d.id==='pasieka_1'||!window.beeApiaryPurge?.blocked(d.id)).map(d=>{let v=validate(d.data().value);if(d.id==='pasieka_1')for(const id of window.beeApiaryPurge?.ids()||[])v=window.beeApiaryPurge.warehouseValue(v,id);return [d.id,v];}));const baseKey='bee-wh-base-v7:'+uid,base=JSON.parse(localStorage.getItem(baseKey)||'{}');const ids=new Set([...Object.keys(localStorage).filter(k=>/^bee-stage6-(inventory|movements):/.test(k)).map(k=>k.split(':')[1]),...remote.keys(),...Object.keys(base)]);let sent=0,received=0,same=0,conflicts=0;
 const remember=(id,x)=>{const b=JSON.parse(localStorage.getItem(baseKey)||'{}');b[id]=x;localStorage.setItem(baseKey,JSON.stringify(b));};
-for(const id of ids){if(id!=="pasieka_1"&&window.beeApiaryPurge?.blocked(id))continue;if(!valid(id))throw Error('Nieobsługiwany identyfikator pasieki: '+id);guard();const l=read(id),r=remote.get(id),old=base[id],ref=fs.doc(col,id);const check=()=>{guard();if(!eq(read(id),l))throw Error('Magazyn lokalny zmienił się — ponów.');};
+for(const id of ids){if(id==="pasieka_1"&&deferShared)continue;if(id!=="pasieka_1"&&window.beeApiaryPurge?.blocked(id))continue;if(!valid(id))throw Error('Nieobsługiwany identyfikator pasieki: '+id);guard();const l=read(id),r=remote.get(id),old=base[id],ref=fs.doc(col,id);const check=()=>{guard();if(!eq(read(id),l))throw Error('Magazyn lokalny zmienił się — ponów.');};
 async function apply(choice,backup=false){check();const chosen=choice==='local'?l:r;if(!chosen)throw Error('Brak wersji w chmurze.');if(backup)localStorage.setItem('bee-wh-conflict-backup:'+uid+':'+id+':'+Date.now(),JSON.stringify({local:l,cloud:r||null}));if(backup&&!await window.beeSafetyBackup())throw Error("Brak kopii konfliktu");await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);check();if(d.exists()!==!!r||(r&&!eq(d.data().value,r)))throw Error('Magazyn w chmurze zmienił się — ponów.');if(choice==='local'){if(new TextEncoder().encode(JSON.stringify(l)).length>750000)throw Error('Magazyn przekracza bezpieczny próg 750 kB. Dane lokalne zachowane.');tx.set(ref,{value:l});}});check();if(choice==='cloud')save(id,chosen);remember(id,chosen);if(choice==='cloud')refresh();}
 if(r&&eq(l,r)){remember(id,l);same++;continue;}
 if((!r&&!old&&!empty(l))||(r&&old&&eq(r,old))){await apply('local');sent++;continue;}
 if(r&&((!old&&empty(l))||(old&&eq(l,old)))){await apply('cloud');received++;continue;}
 if(!r&&!old&&empty(l))continue;
 const merged=mergeWarehouse(old,l,r);if(merged){check();if(new TextEncoder().encode(JSON.stringify(merged)).length>750000)throw Error('Magazyn przekracza bezpieczny próg');await fs.runTransaction(db,async tx=>{const d=await tx.get(ref);check();if(!d.exists()||!eq(d.data().value,r))throw Error('Magazyn w chmurze zmienił się — ponów.');tx.set(ref,{value:merged});});check();save(id,merged);remember(id,merged);refresh();sent++;received++;continue;}
-conflicts++;const box=document.createElement('div'),pre=document.createElement('pre');pre.textContent=id+' — różne wersje magazynu.'+(resolve?'\nLokalnie: '+JSON.stringify(l,null,2)+'\nChmura: '+JSON.stringify(r||null,null,2):'');box.append(pre);if(resolve)for(const choice of ['local','cloud']){if(choice==='cloud'&&!r)continue;const b=document.createElement('button');b.textContent=choice==='local'?'Zachowaj magazyn lokalny':'Zachowaj magazyn z chmury';b.onclick=async()=>{if(busy||window.beeApiaryPurgeBusy||(id!=='pasieka_1'&&window.beeApiaryPurge?.blocked(id))||!confirm('Zastąpić cały magazyn tej pasieki wybraną wersją? Obie wersje zostaną zapisane w lokalnej kopii konfliktu.'))return;lock(true);try{await window.beeApiaryPurge?.syncCheck(fs,auth,db,uid);if(id!=='pasieka_1'&&window.beeApiaryPurge?.blocked(id))throw Error('Pasieka została trwale usunięta.');if(id==='pasieka_1'&&window.beeApiaryPurge?.ids().some(x=>window.beeApiaryPurge.warehouseValue(choice==='local'?l:r,x)!==(choice==='local'?l:r)))throw Error('Historia magazynu uległa zmianie. Ponów synchronizację.');await apply(choice,true);panel.replaceChildren();status.textContent='Konflikt rozwiązany. Ponów synchronizację na obu urządzeniach.';}catch(e){status.textContent=e.message;}finally{lock(false);if(pending){pending=false;schedule(3000);}}};box.append(b);}panel.append(box);
-}status.textContent=`Magazyn — wysłano: ${sent} | pobrano: ${received} | zgodne: ${same} | konflikty: ${conflicts} (pasieki)`;$('wh-last').textContent="Ostatnia udana synchronizacja: "+new Date().toLocaleString("pl-PL");
+conflicts++;const box=document.createElement('div'),pre=document.createElement('pre');pre.textContent=id+' — różne wersje magazynu.'+(resolve?'\nLokalnie: '+JSON.stringify(l,null,2)+'\nChmura: '+JSON.stringify(r||null,null,2):'');box.append(pre);if(resolve)for(const choice of ['local','cloud']){if(choice==='cloud'&&!r)continue;const b=document.createElement('button');b.textContent=choice==='local'?'Zachowaj magazyn lokalny':'Zachowaj magazyn z chmury';b.onclick=async()=>{if(busy||window.beeApiaryPurgeBusy||(id!=='pasieka_1'&&window.beeApiaryPurge?.blocked(id))||!confirm('Zastąpić cały magazyn tej pasieki wybraną wersją? Obie wersje zostaną zapisane w lokalnej kopii konfliktu.'))return;lock(true);try{await window.beeApiaryPurge?.syncCheck(fs,auth,db,uid);if(id!=='pasieka_1'&&window.beeApiaryPurge?.blocked(id))throw Error('Pasieka została trwale usunięta.');if(id==='pasieka_1'&&[...window.beeApiaryPurge.ids(),...window.beeApiaryPurge.pendingIds()].some(x=>window.beeApiaryPurge.warehouseValue(choice==='local'?l:r,x)!==(choice==='local'?l:r)))throw Error('Historia magazynu uległa zmianie. Ponów synchronizację.');await apply(choice,true);panel.replaceChildren();status.textContent='Konflikt rozwiązany. Ponów synchronizację na obu urządzeniach.';}catch(e){status.textContent=e.message;}finally{lock(false);if(pending){pending=false;schedule(3000);}}};box.append(b);}panel.append(box);
+}if(deferShared)conflicts++;status.textContent=(deferShared?"Wspólny magazyn czeka na zakończenie usuwania. ":"")+`Magazyn — wysłano: ${sent} | pobrano: ${received} | zgodne: ${same} | konflikty: ${conflicts} (pasieki)`;$('wh-last').textContent="Ostatnia udana synchronizacja: "+new Date().toLocaleString("pl-PL");
 return {ok:(conflicts)===0,conflicts:(conflicts)};
 }catch(e){status.textContent='Synchronizacja magazynu wstrzymana: '+e.message;}finally{lock(false);if(pending){pending=false;schedule(3000);}}}
 window.beeExitModules.warehouse={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve(),manual:()=>sync()};
@@ -8827,7 +9141,7 @@ const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');
 const baseKey='bee-task-sync-v8:'+uid;
 window.beeV9.account(uid);await window.beeApiaryPurge?.syncCheck(fs,auth,db,uid);const base=JSON.parse(localStorage.getItem(baseKey)||'{}');window.beeV9.check();const col=fs.collection(db,'users',uid,'tasksSyncV8');const snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled,()=>schedule(1000));guard();const remote=new Map();for(const d of snap.docs){const r=d.data();if(window.beeApiaryPurge?.skipKey(r.key,null))continue;if(!valid(r.key)||typeof r.id!=='string'||(!r.deleted&&(!r.value||r.value.id!==r.id)))throw Error('Nieprawidłowy wpis w chmurze.');remote.set(JSON.stringify([r.key,r.id]),r);}
 const keys=new Set([...Object.keys(localStorage).filter(valid),...Object.keys(base).filter(valid),...Array.from(remote.values(),r=>r.key)]);let sent=0,received=0,same=0,conflicts=[];const panel=document.getElementById("task-conflicts");panel.replaceChildren();
-for(const k of keys){if(window.beeApiaryPurge?.skipKey(k,null)){delete base[k];continue;}const initial=localStorage.getItem(k),a=read(k),local=new Map(a.map(x=>[x.id,x])),b=new Map((base[k]||[]).map(x=>[x.id,x.value]));const ids=new Set([...local.keys(),...b.keys(),...Array.from(remote.values()).filter(r=>r.key===k).map(r=>r.id)]);const next=new Map(local),nb=new Map(b);
+for(const k of keys){if(window.beeApiaryPurge?.skipKey(k,null))continue;const initial=localStorage.getItem(k),a=read(k),local=new Map(a.map(x=>[x.id,x])),b=new Map((base[k]||[]).map(x=>[x.id,x.value]));const ids=new Set([...local.keys(),...b.keys(),...Array.from(remote.values()).filter(r=>r.key===k).map(r=>r.id)]);const next=new Map(local),nb=new Map(b);
 for(const id of ids){guard();const l=local.get(id)||null, r=remote.get(JSON.stringify([k,id])),v=r&&!r.deleted?r.value:null,old=b.get(id)||null;const known=b.has(id);if(eq(l,v)){if(l||r||known)nb.set(id,l);same++;continue;}
 const upload=(!r&&!known&&l)||(known&&eq(v,old)&&!eq(l,old));const download=(!known&&!l&&r)||(known&&eq(l,old)&&!eq(v,old));
 if(upload){const ref=fs.doc(col,await hash(JSON.stringify([k,id])));await fs.runTransaction(db,async tx=>{const s=await tx.get(ref);guard();if(localStorage.getItem(k)!==initial)throw Error('Dane lokalne zmieniły się — ponów.');if(s.exists()!==!!r||(r&&!eq(s.data(),r)))throw Error('Dane w chmurze zmieniły się — ponów.');tx.set(ref,{key:k,id,deleted:!l,value:l});});nb.set(id,l);sent++;}
@@ -8858,6 +9172,7 @@ const label=()=>toggle.textContent='Automatyczna synchronizacja listy prac: '+(e
  function line(parent,label,hex){const row=document.createElement('div'),dot=document.createElement('span');dot.style.cssText='display:inline-block;width:15px;height:15px;border:1px solid #777;border-radius:50%;margin-right:8px;vertical-align:middle;background:'+hex;row.append(dot,document.createTextNode(label));parent.append(row);}
  current.textContent='';line(current,'Bieżący rok '+y+': '+c[0],c[1]);legend.textContent='';[1,2,3,4,0].forEach(n=>line(legend,colors[n][0]+' — lata kończące się na '+(n===0?'5 i 0':n+' i '+(n+5)),colors[n][1]));
  const year=document.getElementById('queen-event-year'),mark=document.getElementById('queen-event-mark');year.addEventListener('input',()=>{const v=Number(year.value);if(Number.isInteger(v)&&v>=2000&&v<=9999)mark.value=color(v)[0];});year.placeholder=String(y);mark.placeholder=c[0];
+ document.addEventListener('bee:calendar-year-changed',()=>{const newYear=new Date().getFullYear(),newColor=color(newYear);current.textContent='';line(current,'Bieżący rok '+newYear+': '+newColor[0],newColor[1]);year.placeholder=String(newYear);mark.placeholder=newColor[0];});
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
@@ -8898,9 +9213,9 @@ body #bee-mobile-bar #bee-bar-toggle {
 (()=>{const $=id=>document.getElementById(id), screen=$('bee-exit-screen'), status=$('bee-exit-status'), resume=$('bee-exit-resume');let exiting=false, cancelled=false, generation=0;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 $('bee-exit-app').addEventListener('click',async()=>{if(exiting){alert('Poprzednia operacja jeszcze się kończy. Spróbuj ponownie za chwilę.');return;}if((typeof activeVoiceRecorder!=='undefined'&&activeVoiceRecorder&&activeVoiceRecorder.state!=='inactive')||window.beeExitVoiceSaving){alert('Najpierw zakończ nagrywanie i poczekaj na zapis.');return;}if(!confirm('Czy na pewno chcesz wyjść? Zapisz wcześniej wszystkie edytowane formularze.'))return;
-exiting=true;cancelled=false;const runId=++generation;window.beeExitPaused=true;screen.hidden=false;resume.disabled=false;status.textContent='Zatrzymywanie skanera i oczekiwanie na synchronizację…';
-try{if(typeof s6StopScan==='function')await s6StopScan();if(cancelled)return;const modules=Object.values(window.beeExitModules||{});const wait=async()=>{const end=Date.now()+30000;while(!cancelled&&(window.beeSyncPro?.busy()||modules.some(m=>m.busy()))){if(Date.now()>end)throw Error('Synchronizacja nadal trwa. Wróć do aplikacji i spróbuj później.');await sleep(200);}};await wait();if(cancelled)return;status.textContent='Weryfikacja kopii bezpieczeństwa…';if(!await window.beeSafetyBackup())throw Error('Nie wykonano kopii: '+(window.beeSafetyBackupError||'nieznana przyczyna')+'. Wróć do aplikacji i sprawdź panel kopii.');if(cancelled)return;if(navigator.onLine){status.textContent='Próba końcowej synchronizacji…';await Promise.race([(async()=>{for(const m of modules){if(cancelled||runId!==generation||!window.beeExitPaused)return;await m.run();}await wait();})(),sleep(45000).then(()=>{throw Error('Nie potwierdzono zakończenia synchronizacji. Wróć i sprawdź jej status.');})]);}if(cancelled)return;if(!await window.beeSafetyBackup())throw Error('Nie wykonano kopii po synchronizacji: '+(window.beeSafetyBackupError||'nieznana przyczyna'));if(cancelled)return;status.textContent=navigator.onLine?'Praca zakończona. Wykonano próbę synchronizacji; niepotwierdzone zmiany pozostają lokalnie.':'Praca zakończona w trybie offline. Zapisane dane pozostają lokalnie.';try{window.close();}catch(_){}}catch(e){if(!cancelled)status.textContent=e.message;}finally{exiting=false;resume.disabled=false;if(!cancelled)resume.focus();}});
-resume.onclick=()=>{cancelled=true;window.beeExitPaused=false;screen.hidden=true; $('bee-bar-toggle').focus();};;})();
+window.beeSafe3?.track();exiting=true;cancelled=false;const runId=++generation;window.beeExitPaused=true;screen.hidden=false;resume.disabled=false;status.textContent='Zatrzymywanie skanera i oczekiwanie na synchronizację…';
+try{if(typeof s6StopScan==='function')await s6StopScan();if(cancelled)return;const modules=Object.values(window.beeExitModules||{});const wait=async()=>{const end=Date.now()+30000;while(!cancelled&&(window.beeSyncPro?.busy()||modules.some(m=>m.busy()))){if(Date.now()>end)throw Error('Synchronizacja nadal trwa. Wróć do aplikacji i spróbuj później.');await sleep(200);}};await wait();if(cancelled)return;status.textContent='Weryfikacja kopii bezpieczeństwa…';if(!await window.beeSafetyBackup())throw Error('Nie wykonano kopii: '+(window.beeSafetyBackupError||'nieznana przyczyna')+'. Wróć do aplikacji i sprawdź panel kopii.');if(cancelled)return;if(navigator.onLine){status.textContent='Próba końcowej synchronizacji…';await Promise.race([(async()=>{for(const m of modules){if(cancelled||runId!==generation||!window.beeExitPaused)return;await m.run();}await wait();})(),sleep(45000).then(()=>{throw Error('Nie potwierdzono zakończenia synchronizacji. Wróć i sprawdź jej status.');})]);}if(cancelled)return;if(!await window.beeSafetyBackup())throw Error('Nie wykonano kopii po synchronizacji: '+(window.beeSafetyBackupError||'nieznana przyczyna'));if(cancelled)return;window.beeSafe3?.finish();status.textContent=navigator.onLine?'Praca zakończona. Wykonano próbę synchronizacji; niepotwierdzone zmiany pozostają lokalnie.':'Praca zakończona w trybie offline. Zapisane dane pozostają lokalnie.';try{window.close();}catch(_){}}catch(e){if(!cancelled)status.textContent=e.message;}finally{exiting=false;resume.disabled=false;if(!cancelled)resume.focus();}});
+resume.onclick=()=>{cancelled=true;window.beeExitPaused=false;screen.hidden=true;window.beeSafe3?.resume(); $('bee-bar-toggle').focus();};;})();
 </script>
 <style id="bee-v96-offline-menu">
 body #bee-mobile-bar.bee-bar-expanded {display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;overflow-y:auto!important;overflow-x:hidden!important;pointer-events:auto!important;max-height:75vh!important;max-height:75dvh!important;}
@@ -8946,7 +9261,7 @@ const read=(db,store)=>new Promise((ok,no)=>{const t=db.transaction(store,'reado
 const list=db=>new Promise((ok,no)=>{const t=db.transaction('snapshots','readonly'),r=t.objectStore('snapshots').openCursor(null,'prev'),items=[];r.onsuccess=()=>{const c=r.result;if(c){const v=c.value;items.push({id:v.id,sha256:v.sha256,voiceCount:v.voice.length});c.continue();}};t.oncomplete=()=>ok(items);t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});
 const getSnapshot=(db,id)=>new Promise((ok,no)=>{const t=db.transaction('snapshots','readonly'),r=t.objectStore('snapshots').get(id);t.oncomplete=()=>ok(r.result);t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});
 function render(items){const old=select.value;select.replaceChildren();for(const item of items){const o=document.createElement('option');o.value=item.id;o.textContent=new Date(item.id).toLocaleString('pl-PL')+' — '+item.voiceCount+' nagrań';select.append(o);}if(items.some(x=>String(x.id)===old))select.value=old;download.disabled=!items.length;}
-async function run(force=false){if(busy)return false;window.beeSafetyBackupError='';busy=true;make.disabled=true;let db;try{db=await open();const previous=await list(db);render(previous);if(!force&&previous.length&&Date.now()-previous[0].id<1800000)return true;if((window.beeExitPaused&&!force)||window.beeExitVoiceSaving||(typeof activeVoiceRecorder!=='undefined'&&activeVoiceRecorder&&activeVoiceRecorder.state!=='inactive'))throw Error('Zakończ nagrywanie przed kopią');const storage=Object.create(null);for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k!==null)storage[k]=localStorage.getItem(k);}const voiceDb=await window.beeVoiceSyncLocal.open();const voice=await read(voiceDb,'voiceNotes'); // Shared voice connection: owned by openVoiceNotesDb, not by backup.
+async function run(force=false){if(busy)return false;window.beeSafetyBackupError='';busy=true;make.disabled=true;let db;try{db=await open();const previous=await list(db);render(previous);if(!force&&previous.length&&Date.now()-previous[0].id<1800000)return true;if((window.beeExitPaused&&!force)||window.beeExitVoiceSaving||(typeof activeVoiceRecorder!=='undefined'&&activeVoiceRecorder&&activeVoiceRecorder.state!=='inactive'))throw Error('Zakończ nagrywanie przed kopią');const storage=Object.create(null);for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k!==null&&!k.startsWith("bee-safe3:")&&!["bee-sync-pro-history","bee-sync-pro-pending","bee-v9-usage"].includes(k))storage[k]=localStorage.getItem(k);}const voiceDb=await window.beeVoiceSyncLocal.open();const voice=await read(voiceDb,'voiceNotes'); // Shared voice connection: owned by openVoiceNotesDb, not by backup.
 if(voice.some(v=>!(v.blob instanceof Blob)||!v.blob.size))throw Error('Nieprawidłowe nagranie');const payload=await beeDataSafety.pack(storage,voice),sha256=await beeDataSafety.hash(payload);const latest=previous[0]?.sha256===sha256?await getSnapshot(db,previous[0].id):null;if(latest&&await beeDataSafety.hash(await beeDataSafety.pack(latest.storage,latest.voice))===sha256){status.textContent='Dane bez zmian — istniejąca kopia zweryfikowana.';return true;}const estimate=await navigator.storage?.estimate?.();if(estimate?.quota&&estimate.quota-estimate.usage<JSON.stringify(payload).length*2)throw Error('Za mało wolnego miejsca na bezpieczną kopię');const id=Math.max(Date.now(),(previous[0]?.id||0)+1);await new Promise((ok,no)=>{const t=db.transaction('snapshots','readwrite');t.objectStore('snapshots').add({id,storage,voice,sha256});t.oncomplete=ok;t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});const saved=await getSnapshot(db,id);if(!saved||await beeDataSafety.hash(await beeDataSafety.pack(saved.storage,saved.voice))!==sha256){await new Promise((ok,no)=>{const t=db.transaction('snapshots','readwrite');t.objectStore('snapshots').delete(id);t.oncomplete=ok;t.onabort=()=>no(t.error);});throw Error('Weryfikacja zapisanej kopii nieudana');}const all=await list(db);await new Promise((ok,no)=>{const t=db.transaction('snapshots','readwrite');for(const x of all.slice(10))t.objectStore('snapshots').delete(x.id);t.oncomplete=ok;t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});render(await list(db));status.textContent='Kopia zweryfikowana SHA-256: '+new Date(id).toLocaleString('pl-PL');return true;}catch(e){window.beeSafetyBackupError=e.message||String(e);status.textContent='Błąd kopii: '+window.beeSafetyBackupError;return false;}finally{db?.close();busy=false;make.disabled=false;}}
 let forcedQueue=Promise.resolve();
 window.beeSafetyBackup=()=>{const job=forcedQueue.then(async()=>{const deadline=Date.now()+60000;while(busy){if(Date.now()>deadline){window.beeSafetyBackupError='Przekroczono czas oczekiwania na trwającą kopię';return false;}await new Promise(r=>setTimeout(r,100));}return run(true);});forcedQueue=job.catch(()=>false);return job;};
@@ -8957,14 +9272,15 @@ setTimeout(()=>{if(!window.beeExitPaused)run(true);},15000);setInterval(()=>{if(
 </script>
 <script id="bee-menu-complete">
 (function(){
- const items=[["bee-weather-refresh", "🔄 Odśwież pogodę"], ["gps-toggle", "📍 GPS: OFF"], ["hive-map-fit", "Pokaż wszystkie ule"], ["bee-fi-action-save", "📋 Zapisz operację"], ["hive-event-save", "📅 Zapisz zdarzenie i połącz z kalendarzem"], ["bee-voice-start", "🎤 Rozpocznij dyktowanie"], ["bee-voice-stop", "⏹ Zatrzymaj"], ["bee-voice-clear", "🗑️ Usuń notatkę głosową"], ["bee-voice-preview", "🔍 Sprawdź wpis"], ["split-save", "➕ Zapisz utworzenie odkładu"], ["harvest-save", "🍯 Zapisz miodobranie"], ["stage5-save", "Zapisz wpis finansowy"], ["stage5-export-report", "Pobierz raport sezonu TXT"], ["s6-move-save", "Zapisz operację magazynową"], ["s6-qr-generate", "🔳 Generuj kod QR"], ["s6-qr-print", "🖨️ Drukuj kod QR"], ["s6-wake", "Włącz podtrzymanie ekranu"], ["s6-vibrate", "Test wibracji"]];
+ const items=[["bee-weather-refresh", "🔄 Odśwież pogodę"], ["gps-toggle", "📍 GPS: OFF"], ["hive-map-fit", "Pokaż wszystkie ule"], ["bee-fi-action-save", "📋 Zapisz operację"], ["hive-event-save", "📅 Zapisz zdarzenie i połącz z kalendarzem"], ["bee-voice-start", "🎤 Rozpocznij dyktowanie"], ["bee-voice-stop", "⏹ Zatrzymaj dyktowanie"], ["bee-voice-clear", "🗑️ Usuń notatkę głosową"], ["bee-voice-preview", "🔍 Sprawdź wpis"], ["split-save", "➕ Zapisz utworzenie odkładu"], ["harvest-save", "🍯 Zapisz miodobranie"], ["stage5-save", "Zapisz wpis finansowy"], ["stage5-export-report", "Pobierz raport sezonu TXT"], ["s6-move-save", "Zapisz operację magazynową"], ["s6-qr-generate", "🔳 Generuj kod QR"], ["s6-qr-print", "🖨️ Drukuj kod QR"], ["s6-wake", "Włącz podtrzymanie ekranu"], ["s6-vibrate", "Test wibracji"]];
  const init=()=>{
- const bar=document.getElementById('bee-mobile-bar'),toggle=document.getElementById('bee-bar-toggle');if(!bar||!toggle)return;
+ const bar=document.getElementById('bee-mobile-bar'),toggle=document.getElementById('bee-bar-toggle');if(!bar||!toggle||bar.dataset.menuAudit==='1')return;
+ bar.dataset.menuAudit='1';
  const norm=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
  const seen=new Set(Array.from(bar.querySelectorAll('button'),b=>norm(b.textContent)));
- function add(label,resolve,context=false){
+ function add(label,resolve,context=false,targetId=''){
  if(!label||seen.has(norm(label)))return;seen.add(norm(label));
- const b=document.createElement('button');b.type='button';b.textContent=label;
+ const b=document.createElement('button');b.type='button';b.textContent=label;if(targetId){b.id='bee-menu-action-'+targetId;b.dataset.target=targetId;}
  b.addEventListener('click',()=>{
  bar.classList.remove('bee-bar-expanded');toggle.setAttribute('aria-expanded','false');toggle.textContent='☰ Menu';
  const target=resolve();if(!target){alert('Najpierw otwórz odpowiednią sekcję lub wybierz ul.');return;}
@@ -8976,11 +9292,13 @@ setTimeout(()=>{if(!window.beeExitPaused)run(true);},15000);setInterval(()=>{if(
  if(context){target.focus();return;}target.click();
  });bar.insertBefore(b,toggle);
  }
- for(const [id,label] of items)add(label,()=>document.getElementById(id),/save|delete|clear|renumber|resolve|cancel|import|confirm|move-hive/i.test(id));
+ for(const [id,label] of items)if(document.getElementById(id))add(label,()=>document.getElementById(id),/save|delete|clear|renumber|resolve|cancel|import|confirm|move-hive/i.test(id),id);
+ const gps=document.getElementById('gps-toggle'),gpsMenu=document.getElementById('bee-menu-action-gps-toggle');
+ if(gps&&gpsMenu){const update=()=>gpsMenu.textContent=gps.textContent;new MutationObserver(update).observe(gps,{childList:true,characterData:true,subtree:true});update();}
  const top=document.getElementById('s6-quick-top'),down=document.getElementById('s6-quick-down'),exit=document.getElementById('bee-exit-app');
  const apiary=document.getElementById('s6-quick-apiary'),tasks=document.getElementById('s6-quick-tasks');
  const special=new Set([top,apiary,tasks,down,exit,toggle]);
- const middle=Array.from(bar.children).filter(b=>b.tagName==='BUTTON'&&!special.has(b)).sort((a,b)=>norm(a.textContent).localeCompare(norm(b.textContent),'pl'));
+ const middle=Array.from(bar.children).filter(b=>b.tagName==='BUTTON'&&!special.has(b)).sort((a,b)=>norm(a.textContent).localeCompare(norm(b.textContent),'pl',{sensitivity:'base'}));
  const exitBottom=exit.cloneNode(true);
  exitBottom.id='bee-exit-app-bottom';
  exitBottom.addEventListener('click',()=>exit.click());
