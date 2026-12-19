@@ -1,0 +1,43 @@
+BEE ASSISTANT PRO — V7 AUDYT KALENDARZA, SYNCHRONIZACJI I MENU
+19.12.2026
+Punkt wyjścia – BEE_ASSISTANT_PRO_V7_AUTO_YEAR_CHANGE_SESSION_RECOVERY.html.
+Wynik – index.html do ręcznego wdrożenia w repozytorium Wojak14/mojapasieka.
+
+1. KALENDARZ
+- Zachowano automatyczne przełączanie roku o północy oraz po przywróceniu widoczności strony.
+- Sprawdzono 31.12.2026 → 01.01.2027, lata przestępne 2028 i 2032 oraz rok zwykły 2029.
+- Notatka rozpoczęta w starym roku nadal zapisuje się pod pierwotną datą.
+- Po zmianie roku archiwum zawiera poprzedni sezon, a edytowane formularze zachowują swoje wartości.
+- Poprawiono domyślną datę formularzy przeglądu i finansów według czasu lokalnego.
+- Wyliczanie rocznej sumy miodu w kalendarzu z zapisanych zbiorów w kartach uli.
+- Aktualizacja koloru oznaczenia matki po zmianie roku. Test: biały w 2026, żółty w 2027.
+
+2. SYNCHRONIZACJA WINDOWS ↔ ANDROID
+- Poprawiono obsługę identyfikatorów pasiek dodawanych przez użytkownika i synchronizację ich wykazu.
+- Wspólny kalendarz można synchronizować ręcznie przy wyłączonej synchronizacji automatycznej.
+- Synchronizacja wszystkich danych rozpoczyna się od pasiek i kart uli.
+- Zachowano istniejące formaty danych, klucze lokalne i kolekcje Firebase.
+- Wprowadzono ochronę w trakcie edycji karty ula. Po zapisaniu karty blokada synchronizacji zostaje zwolniona.
+- Widok kart oraz analityka są odświeżane po pobraniu danych.
+- Pasieki z niezakończonym usuwaniem są pomijane, bez blokowania wszystkich niezależnych pasiek.
+- Testy symulowane: dwa kierunki transferu, 6 modułów (notatki, ule i pasieki, finanse, lista prac, magazyn, nagrania), konflikty notatek i finansów, scalanie niezależnych zadań, blokada zmiany konta, ponawianie, izolacja i usunięcie pasieki.
+- Testy nie łączyły się z produkcyjnym Firebase; nie weryfikowano reguł Firestore ani realnego konta i limitów projektu.
+
+3. MENU
+- Zachowano 39 przycisków (wliczając Zwiń).
+- Pierwsze cztery: Wyjdź z aplikacji, Góra, Zmień pasiekę, Lista prac do wykonania.
+- Kolejne alfabetycznie według polskiej kolejności. Koniec: Dół, Wyjdź z aplikacji, Zwiń.
+- Stałe identyfikatory dodatkowych skrótów, brak zdublowanych ID, sprawdzenie obecności ich elementów docelowych.
+- Poprawiono nawigację do przeglądu i gospodarki pokarmowej oraz otwieranie odpowiednich sekcji.
+- Stan GPS w menu odzwierciedla stan głównego przycisku.
+- Nazwa Zatrzymaj dyktowanie odróżnia tę czynność od zatrzymania skanera.
+- Testy przeglądarkowe potwierdziły kolejność i dostępność celów; nie testowano zewnętrznych usług, kamery ani fizycznego GPS.
+
+4. BEZPIECZEŃSTWO I ODZYSKIWANIE
+- Usunięto bieżącą historię, kolejkę i liczniki synchronizacji z automatycznych migawek danych; 11 operacji bez zmiany danych nie wyparło wcześniejszej kopii.
+- Odtworzono lokalne szkice po nieprawidłowym zamknięciu w symulacji Androida i Windowsa.
+- Test usunięcia lokalnej pasieki potwierdził usunięcie tylko jej szkicu.
+- Nie zmieniono wersji bazowych ani plików manifest.json, service-worker.js i ikon. Nie wykonano wdrożenia na GitHub.
+
+5. ZALECENIE
+Przed wdrożeniem pobrać kopię danych z obu urządzeń. Po wgraniu index.html na GitHub odświeżyć aplikację przez sieć na obu urządzeniach i sprawdzić, czy pracują na tym samym koncie oraz tej samej wersji. Wykonać kontrolną notatkę, zadanie i kartę testową w obu kierunkach. Korzystać z adresu HTTPS. Zachować poprzednią wersję aplikacji do czasu potwierdzenia testów praktycznych.
