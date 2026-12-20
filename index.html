@@ -7963,8 +7963,18 @@ if ("serviceWorker" in navigator) {
         let deleted=[];
         try{deleted=JSON.parse(localStorage.getItem('bee-hive-deleted:'+a.id)||'[]');}catch(_){}
         if(!Array.isArray(deleted)||deleted.map(Number).includes(n))return false;
-        const count=Number(localStorage.getItem('bee-hive-count:'+a.id)||(window.beeVoiceHiveContext().apiary===a.id?$('hive-card-count')?.value:1));
-        return n<=count;
+
+        // Karta może istnieć mimo braku/nieaktualnej wartości licznika uli.
+        // Najpierw sprawdzamy zapisany profil; dopiero potem limit kart dla pasieki.
+        let profiles={};
+        try{profiles=JSON.parse(localStorage.getItem('bee-hive-profiles:'+a.id)||'{}');}catch(_){}
+        if(profiles && Object.prototype.hasOwnProperty.call(profiles,String(n)))return true;
+
+        const saved=localStorage.getItem('bee-hive-count:'+a.id);
+        const current=window.beeVoiceHiveContext().apiary===a.id?$('hive-card-count')?.value:null;
+        const countValue=saved!==null?saved:(current!==null&&current!==undefined?current:1);
+        const count=Number(countValue);
+        return Number.isFinite(count)&&count>=n;
       });
       if(candidates.length!==1){
         say(candidates.length?'Numer ula '+n+' występuje w kilku pasiekach. Wybierz pasiekę ręcznie.':'Nie znaleziono aktywnej karty ula nr '+n+'.');
@@ -7975,12 +7985,26 @@ if ("serviceWorker" in navigator) {
         if(typeof window.switchApiary!=='function'){say('Nie można przełączyć pasieki automatycznie.');return false;}
         window.switchApiary(target.id);
       }
-      const editor=$('hive-editor');
-      for(let el=editor;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;
-      if(typeof window.openHiveFromMap==='function')window.openHiveFromMap(n);
-      else {say('Nie można otworzyć karty ula automatycznie.');return false;}
-      capturedHive=n;lastAutoOpened=n;
-      say('Automatycznie otwarto kartę ula '+n+'. Sprawdź treść przed zapisaniem.');
+      const openCard=()=>{
+        const editor=$('hive-editor');
+        for(let el=editor;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;
+        if(typeof window.openHiveFromMap!=='function'){
+          say('Nie można otworzyć karty ula automatycznie.');return;
+        }
+        // Po zmianie pasieki pozwalamy najpierw odświeżyć jej dane i listę kart.
+        window.openHiveFromMap(n);
+        if(Number(window.selectedHiveNumber)!==n){
+          say('Nie udało się wybrać ula '+n+'. Wybierz kartę ręcznie.');return;
+        }
+        capturedHive=n;lastAutoOpened=n;
+        say('Automatycznie otwarto kartę ula '+n+'. Sprawdź treść przed zapisaniem.');
+      };
+      if(window.beeVoiceHiveContext().apiary!==target.id){
+        // Ten przypadek jest zabezpieczony powyżej, ale nie powinien wystąpić po switchApiary.
+        say('Nie udało się przełączyć na właściwą pasiekę.');return false;
+      }
+      if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(openCard);
+      else window.setTimeout(openCard,0);
       return true;
     }
 
@@ -7996,7 +8020,9 @@ if ("serviceWorker" in navigator) {
         for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)words+=' '+e.results[i][0].transcript;
         if(words.trim()){
           txt.value=(txt.value.trim()+' '+words.trim()).trim();invalidate();
-          const n=polishNumber(txt.value);
+          // Najpierw analizujemy wyłącznie świeżo rozpoznaną wypowiedź,
+          // aby wcześniejsze liczby z notatki nie otwierały niewłaściwego ula.
+          const n=polishNumber(words.trim())??polishNumber(txt.value);
           if(n!==null&&n!==lastAutoOpened)openSpokenHive(n);
         }
       };
