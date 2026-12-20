@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- BEE ASSISTANT PRO R6 AUDIT FIX A01 A02 A03 TEST — kopia R5, 2026-12-20 -->
 <html lang="pl">
 <head>
 <meta charset="UTF-8">
@@ -2381,7 +2382,8 @@ font-weight:bold;
     <h4 id="bee-hive-event-heading" class="hive-section-title">➕ Dodaj przegląd / zdarzenie</h4>
     <div class="hive-fields">
       <label>Data
-        <input type="date" id="hive-event-date" value="2026-11-10">
+        <input type="date" id="hive-event-date" aria-describedby="bee-hive-event-date-status">
+        <small id="bee-hive-event-date-status" role="status" aria-live="polite"></small>
       </label>
       <label>Rodzaj zdarzenia
         <select id="hive-event-type">
@@ -2547,7 +2549,8 @@ font-weight:bold;
     </section>
     <section id="bee-voice-inspection" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5">
       <h4 style="margin:0 0 8px">🎙️ Głosowy przegląd ula</h4>
-      <p style="font-size:13px;margin:0 0 9px">R5 SMART VOICE • Pogoda, otoczenie i loty → kalendarz. Matka, czerw, ramki i stan rodziny → karta ula. Przed zapisem sprawdź przeznaczenie każdego fragmentu.</p>
+      <p style="font-size:13px;margin:0 0 9px">R6 SMART VOICE • Pogoda, otoczenie i loty → kalendarz. Matka, czerw, ramki i stan rodziny → karta ula. Przed zapisem sprawdź datę i przeznaczenie każdego fragmentu.</p>
+      <p id="bee-voice-date" role="status" aria-live="polite" style="font-size:13px;margin:0 0 8px"></p>
       <div class="hive-toolbar">
         <button type="button" id="bee-voice-start">🎤 Rozpocznij dyktowanie</button>
         <button type="button" id="bee-voice-stop" disabled>⏹ Zatrzymaj</button>
@@ -2559,7 +2562,7 @@ font-weight:bold;
       <div class="hive-toolbar"><button type="button" id="bee-voice-preview">🔍 Sprawdź wpis</button></div>
       <div id="bee-voice-preview-box" aria-live="polite" style="font-size:13px;margin:8px 0;white-space:pre-wrap"></div>
       <div class="hive-toolbar"><button type="button" id="bee-voice-confirm" disabled>✅ Zatwierdź i zapisz</button></div>
-      <div id="bee-voice-status" role="status" aria-live="polite" style="font-size:13px;color:#574414">R5 SMART VOICE • Gotowy do dyktowania.</div>
+      <div id="bee-voice-status" role="status" aria-live="polite" style="font-size:13px;color:#574414">R6 SMART VOICE • Gotowy do dyktowania.</div>
     </section>
     <section id="bee-varroa-monitor" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5">
       <h4 class="hive-section-title">🔬 Monitoring warrozy</h4>
@@ -3032,6 +3035,42 @@ let selectedNoteYear = calendarYear;
 const originalCalendarTables = Array.from(document.querySelectorAll('.month .calendar-scroll table'), table => [table, table.innerHTML]);
 const calendarDayKey = (date = new Date()) => [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
 let displayedCalendarDay = calendarDayKey(), calendarClockTimer;
+// A03: aktualizuj wyłącznie domyślną datę pustego formularza.
+// Zachowaj świadomie wybraną datę historyczną i datę rozpoczętego przeglądu.
+let hiveEventDateAutomatic = true;
+function beeHiveEventHasDraft(){
+  return !!(document.getElementById('hive-event-notes')?.value.trim() ||
+    document.getElementById('bee-voice-text')?.value.trim() || window.beeVoiceR6IsDictating?.());
+}
+function beeHiveEventDateNotice(today=calendarDayKey()){
+  const field=document.getElementById('hive-event-date');
+  if(!field)return;
+  const message=!field.value?'Wybierz datę zdarzenia.':field.value===today?'Data bieżąca: '+today:
+    'Data zdarzenia: '+field.value+(hiveEventDateAutomatic&&beeHiveEventHasDraft()?' (zachowana dla rozpoczętego wpisu; po zakończeniu wróci data bieżąca).':' (inna niż dzisiejsza '+today+'; sprawdź przed zapisem).');
+  for(const id of ['bee-hive-event-date-status','bee-voice-date']){
+    const el=document.getElementById(id);
+    if(el&&el.textContent!==message)el.textContent=message;
+  }
+}
+function beeSetHiveEventDate(value, automatic=value===calendarDayKey()){
+  const field=document.getElementById('hive-event-date');
+  if(!field)return false;
+  const previous=field.value;
+  field.value=value;
+  if(field.value!==value){field.value=previous;return false;}
+  hiveEventDateAutomatic=automatic;
+  beeHiveEventDateNotice();
+  return true;
+}
+function beeRefreshHiveEventDate(today=calendarDayKey()){
+  const field=document.getElementById('hive-event-date');
+  if(!field)return;
+  if(hiveEventDateAutomatic&&!beeHiveEventHasDraft()&&field.value!==today)field.value=today;
+  beeHiveEventDateNotice(today);
+}
+window.beeSetHiveEventDate=beeSetHiveEventDate;
+window.beeRefreshHiveEventDate=beeRefreshHiveEventDate;
+
 
 function showSelectedPreviousYear(){
   document.querySelectorAll('.bee-previous-year-note').forEach(el => el.remove());
@@ -3047,6 +3086,7 @@ function showSelectedPreviousYear(){
 }
 function refreshCalendarDate(){
   const now = new Date(), date = calendarDayKey(now);
+  beeRefreshHiveEventDate(date);
   if(date === displayedCalendarDay) return;
   const oldYear = calendarYear;
   if(now.getFullYear() !== oldYear){
@@ -3171,9 +3211,15 @@ function syncCalendarYear(rolling=false) {
   const eventDate = document.getElementById('hive-event-date');
   renderedCalendarYear = calendarYear;
   if (eventDate && !rolling) {
-    const now = new Date();
-    eventDate.value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-  }
+    beeSetHiveEventDate(calendarDayKey(),true);
+    if(!eventDate.dataset.beeDateTracking){
+      document.getElementById("hive-event-notes")?.addEventListener("input",()=>beeRefreshHiveEventDate());
+      eventDate.dataset.beeDateTracking='1';
+      const changed=()=>{hiveEventDateAutomatic=eventDate.value===calendarDayKey();beeHiveEventDateNotice();};
+      eventDate.addEventListener('input',changed);
+      eventDate.addEventListener('change',changed);
+    }
+  } else if(eventDate) beeRefreshHiveEventDate();
 }
 
 // 📍 GPS SYSTEM
@@ -3376,6 +3422,7 @@ function stopActiveVoiceRecognition() {
   if (activeVoiceRecognition) {
     try { activeVoiceRecognition.stop(); } catch (_) {}
   }
+  window.beeVoiceR6Stop?.();
 }
 
 function updateVoiceControlsForSelectedDate() {
@@ -3443,12 +3490,12 @@ function initVoiceNoteControls() {
         <button type="button" data-action="stop-record" disabled>⏹ Zakończ nagrywanie</button>
         <button type="button" data-action="play" disabled>▶ Odtwórz nagranie</button>
        <button type="button" data-action="delete-audio">🗑️ Usuń nagranie</button>
-        <button type="button" data-action="dictate">🗣️ Dyktuj po polsku</button>
+        <button type="button" data-action="dictate">🗣️ Dyktuj po polsku (R6)</button>
         <button type="button" data-action="stop-dictate" disabled>⏹ Zakończ dyktowanie</button>
       </div>
       <audio controls preload="none" aria-label="Odtwarzanie notatki głosowej"></audio>
       <small class="voice-status">Wybierz dzień w kalendarzu.</small>
-      <small class="voice-status bee-voice-hive-status" role="status" aria-live="polite">R3 ANDROID • Powiedz „ul 5”, aby otworzyć kartę.</small>
+      <small class="voice-status bee-voice-hive-status" role="status" aria-live="polite">Głosowy przegląd R6 • Tekst zapiszesz dopiero po sprawdzeniu i zatwierdzeniu.</small>
     `;
 
     const saveButton = [...box.querySelectorAll("button")].find(button =>
@@ -3604,88 +3651,28 @@ function initVoiceNoteControls() {
       }
     });
 
+    // A02: ten sam podgląd i zapis R6, bez osobnego zapisu transkrypcji do kalendarza.
     dictateButton.addEventListener("click", () => {
       if (!ensureSelectedDateForMonth(month, status)) return;
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRecognition) {
-        status.textContent = "Ta przeglądarka nie obsługuje rozpoznawania mowy. Spróbuj Chrome lub Edge.";
-        return;
-      }
-      if (activeVoiceRecognition) {
-        status.textContent = "Najpierw zakończ poprzednie dyktowanie.";
-        return;
-      }
-
       const dateKey = selectedNoteDateKey();
-      let sessionText="", lastOpened=null;
-      hiveStatus.textContent="R3 • Oczekuję na numer ula…";
-      const recognition = new SpeechRecognition();
-      recognition.lang = "pl-PL";
-      recognition.continuous = true;
-      recognition.interimResults = false;
-      activeVoiceRecognition = recognition;
-      dictateButton.disabled = true;
-      stopDictateButton.disabled = false;
-      status.textContent = `Dyktowanie po polsku dla ${dateKey}…`;
-
-      recognition.onresult = event => {
-        if (selectedNoteDateKey() !== dateKey) {
-          try { recognition.stop(); } catch (_) {}
-          return;
-        }
-        let transcript = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          if (event.results[i].isFinal) transcript += " " + event.results[i][0].transcript;
-        }
-        transcript = transcript.trim();
-        if (!transcript) return;
-
-        const target = getMonthlyTextarea(month);
-        if (!target) return;
-        const existing = target.value.trimEnd();
-        target.value = existing ? existing + " " + transcript : transcript;
-        textarea = target;
-        writeNoteForDate(dateKey, target.value);
-        updateMarkers();
-        setTimeout(autoScaleCalendarText, 50);
-        // Kalendarz zapisuje tekst jak dotychczas (wspólna notatka dnia); nawigacja nie zapisuje przeglądu.
-        sessionText=(sessionText+" "+transcript).trim();
-        try {
-          const n=beeVoiceNumberR3(sessionText);
-          if(n===null){hiveStatus.textContent="R3 • Tekst zapisany. Oczekuję na numer ula.";return;}
-          if(lastOpened===n && selectedHiveNumber===n)return;
-          const result=beeVoiceOpenHiveR3(n);
-          hiveStatus.textContent=result.message;
-          document.getElementById("bee-voice-status").textContent=result.message;
-          if(result.ok)lastOpened=n;
-        }catch(error){hiveStatus.textContent="R3 • Błąd: "+(error.message||error);}
-      };
-
-      recognition.onerror = event => {
-        status.textContent = "Błąd rozpoznawania mowy: " + (event.error || "nieznany błąd");
-      };
-      recognition.onend = () => {
-        if (activeVoiceRecognition === recognition) activeVoiceRecognition = null;
-        dictateButton.disabled = false;
-        stopDictateButton.disabled = true;
-        if (selectedNoteDateKey() === dateKey) status.textContent = `Dyktowanie zakończone dla ${dateKey}.`;
-      };
-
-      try {
-        recognition.start();
-      } catch (error) {
-        activeVoiceRecognition = null;
-        dictateButton.disabled = false;
-        stopDictateButton.disabled = true;
-        status.textContent = "Nie udało się rozpocząć dyktowania: " + (error.message || error);
+      const [d,m,y]=dateKey.split('.');
+      const iso=y+'-'+m+'-'+d;
+      if(typeof window.beeVoiceR6StartFromCalendar!=='function'){
+        hiveStatus.textContent='Głosowy przegląd nie jest jeszcze gotowy. Spróbuj ponownie.';
+        return;
       }
+      const result=window.beeVoiceR6StartFromCalendar(iso);
+      hiveStatus.textContent=result.message;
     });
+    stopDictateButton.addEventListener("click", () => window.beeVoiceR6Stop?.());
+    const updateDictationButtons=()=>{
+      const speaking=!!window.beeVoiceR6IsDictating?.();
+      dictateButton.disabled=speaking;
+      stopDictateButton.disabled=!speaking;
+    };
+    document.addEventListener('bee:voice-dictation-state',updateDictationButtons);
+    updateDictationButtons();
 
-    stopDictateButton.addEventListener("click", () => {
-      if (activeVoiceRecognition) {
-        try { activeVoiceRecognition.stop(); } catch (_) {}
-      }
-    });
   });
 
   updateVoiceControlsForSelectedDate();
@@ -6317,6 +6304,7 @@ function addHiveEvent(options) {
   }
 
   document.getElementById("hive-event-notes").value = "";
+  if(!cardOnly)beeRefreshHiveEventDate();
   renderHiveCards();
   renderHiveHistory();
   if(!cardOnly)alert(year === calendarYear
@@ -7199,7 +7187,7 @@ const safeV3=(()=>{
   for(const id of fields(d.g)){
    const el=$(id),v=d.values[id];if(!el||typeof v!=='string')continue;
    if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===v))continue;
-   el.value=v;first??=el;
+   if(id==="hive-event-date")beeSetHiveEventDate(v,v===calendarDayKey());else el.value=v;first??=el;
   }
   if(first&&d.g==='hive')document.dispatchEvent(new Event('bee:hive-editor-dirty'));
   if(first){for(let p=first.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
@@ -8065,7 +8053,7 @@ if ("serviceWorker" in navigator) {
 </section>
 
 <script>
-/* R5 SMART VOICE PRO — rozłączny zapis notatek głosowych. */
+/* R6 SMART VOICE PRO — rozłączny zapis notatek głosowych. */
 (function(){
   function norm(text){return String(text||'').normalize('NFC').toLocaleLowerCase('pl-PL').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');}
   const hiveMarker=/(?:^|[^a-z0-9])(?:ul|ula|ulu)(?![a-z])(?:\s+(?:nr\.?|numer(?:ze|em)?))?[\s:#.\-]*|^\s*(?:numer(?:ze|em)?|nr\.?)[\s:#.\-]+/g;
@@ -8128,27 +8116,49 @@ if ("serviceWorker" in navigator) {
     if(!start||!stop||!txt||!preview||!confirmBtn||!status)return;
     const say=s=>{status.textContent=s;};
     if(['beeVoiceHiveContext','beeVoiceOpenHiveR3','beeVoiceNumberR3','beeVoiceSaveHiveEvent','beeVoiceSaveCalendarR5','beeVoiceCalendarDateR5'].some(k=>typeof window[k]!=='function')){
-      say('R5 • Moduł nie został uruchomiony. Odśwież aplikację.');return;
+      say('R6 • Moduł nie został uruchomiony. Odśwież aplikację.');return;
     }
     let recognition=null,proposal=null,lastAutoOpened=null;
+    const notifyDictation=()=>{document.dispatchEvent(new Event('bee:voice-dictation-state'));window.beeRefreshHiveEventDate?.();};
+    window.beeVoiceR6IsDictating=()=>recognition!==null;
+    window.beeVoiceR6Stop=()=>{if(recognition)try{recognition.stop()}catch(_){};};
+    window.beeVoiceR6StartFromCalendar=(date)=>{
+      const panel=$('bee-voice-inspection'),field=$('hive-event-date');
+      if(!panel||!field||!/^\d{4}-\d{2}-\d{2}$/.test(date))return {ok:false,message:'Nie można otworzyć głosowego przeglądu dla wybranego dnia.'};
+      for(let el=panel;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;
+      panel.scrollIntoView({behavior:'auto',block:'start'});
+      if(recognition){const message='Dyktowanie już trwa. Zakończ je w głosowym przeglądzie.';say(message);return {ok:false,message};}
+      if(txt.value.trim()||proposal||$('hive-event-notes')?.value.trim()){
+        const message='Zachowano istniejący szkic i jego datę. Zatwierdź lub wyczyść rozpoczęty wpis przed nowym dyktowaniem.';
+        say(message);return {ok:false,message};
+      }
+      if(!window.beeSetHiveEventDate?.(date)){
+        const message='Nie udało się ustawić daty przeglądu.';say(message);return {ok:false,message};
+      }
+      // Bez opóźnienia: zachowaj gest użytkownika wymagany przez rozpoznawanie mowy na telefonie.
+      start.click();
+      return {ok:true,message:'Otworzono głosowy przegląd R6 dla '+date+'. Sprawdź i zatwierdź wpis w panelu.'};
+    };
     function invalidate(){proposal=null;confirmBtn.disabled=true;preview.textContent='';}
-    txt.addEventListener('input',invalidate);
+    txt.addEventListener('input',()=>{invalidate();window.beeRefreshHiveEventDate?.();});
     function openSpokenHive(n){
       try{
         const result=window.beeVoiceOpenHiveR3(n,false);
-        say(result.ok?'R5 • Wybrano ul '+n+' — '+result.apiaryName+'. Pozostań w głosowym przeglądzie.':result.message.replace('R3 •','R5 •'));
+        say(result.ok?'R6 • Wybrano ul '+n+' — '+result.apiaryName+'. Pozostań w głosowym przeglądzie.':result.message.replace('R3 •','R6 •'));
         if(result.ok)lastAutoOpened=n;
         return result.ok;
-      }catch(error){say('R5 • Błąd nawigacji: '+(error.message||error));return false;}
+      }catch(error){say('R6 • Błąd nawigacji: '+(error.message||error));return false;}
     }
     start.addEventListener('click',()=>{
       const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
       if(!SR){say('Rozpoznawanie mowy nie jest dostępne w tej przeglądarce. Możesz wpisać tekst ręcznie.');return;}
       if(recognition)return;
+      if($('hive-event-notes')?.value.trim()){say('Najpierw zapisz lub wyczyść ręczny szkic przeglądu.');return;}
+      window.beeRefreshHiveEventDate?.();
       invalidate();lastAutoOpened=null;
       let sessionText='';
       const r=new SR();recognition=r;r.lang='pl-PL';r.continuous=true;r.interimResults=false;
-      start.disabled=true;stop.disabled=false;
+      start.disabled=true;stop.disabled=false;notifyDictation();
       r.onresult=e=>{
         if(recognition!==r)return;
         let words='';
@@ -8158,23 +8168,23 @@ if ("serviceWorker" in navigator) {
         sessionText=(sessionText+' '+words.trim()).trim();
         try{
           const nums=numbers(txt.value);
-          if(nums.length>1){say('R5 • Rozpoznano kilka różnych uli. Zapisuj każdy ul oddzielnie.');return;}
+          if(nums.length>1){say('R6 • Rozpoznano kilka różnych uli. Zapisuj każdy ul oddzielnie.');return;}
           const n=nums[0]??window.beeVoiceNumberR3(sessionText);
-          if(n===null){say('R5 • Tekst rozpoznany. Po zakończeniu sprawdź podział.');return;}
+          if(n===null){say('R6 • Tekst rozpoznany. Po zakończeniu sprawdź podział.');return;}
           if(n!==lastAutoOpened||window.beeVoiceHiveContext().hive!==n)openSpokenHive(n);
-        }catch(error){say('R5 • Błąd analizy tekstu: '+(error.message||error));}
+        }catch(error){say('R6 • Błąd analizy tekstu: '+(error.message||error));}
       };
       r.onerror=e=>say('Błąd rozpoznawania: '+e.error+'. Możesz wpisać tekst ręcznie.');
-      r.onend=()=>{if(recognition===r){recognition=null;start.disabled=false;stop.disabled=true;}};
-      try{r.start();say('R5 • Słucham. Powiedz np. „ul 30 w cieniu pszczoły nie latają”.');}
-      catch(e){recognition=null;start.disabled=false;stop.disabled=true;say('Nie można uruchomić mikrofonu: '+e.message);}
+      r.onend=()=>{if(recognition===r){recognition=null;start.disabled=false;stop.disabled=true;notifyDictation();}};
+      try{r.start();say('R6 • Słucham. Powiedz np. „ul 30 w cieniu pszczoły nie latają”.');}
+      catch(e){recognition=null;start.disabled=false;stop.disabled=true;notifyDictation();say('Nie można uruchomić mikrofonu: '+e.message);}
     });
-    stop.addEventListener('click',()=>{if(recognition)try{recognition.stop()}catch(_){};});
+    stop.addEventListener('click',()=>window.beeVoiceR6Stop());
     $('bee-voice-clear').addEventListener('click',()=>{
       if(!txt.value.trim()&&!proposal){say('Brak notatki głosowej do usunięcia.');return;}
       if(!window.confirm('Usunąć rozpoznaną notatkę głosową z formularza? Zapisane wcześniej dane pozostaną bez zmian.'))return;
       if(recognition){const r=recognition;recognition=null;try{r.abort()}catch(_){};start.disabled=false;stop.disabled=true;}
-      txt.value='';invalidate();lastAutoOpened=null;say('Usunięto tekst z formularza. Zapisane dane pozostają bez zmian.');
+      txt.value='';invalidate();lastAutoOpened=null;notifyDictation();say('Usunięto tekst z formularza. Zapisane dane pozostają bez zmian.');
     });
     function updateReady(){
       if(!proposal){confirmBtn.disabled=true;return;}
@@ -8184,23 +8194,23 @@ if ("serviceWorker" in navigator) {
       const hasCard=p.rows.some(row=>row.to==='card');
       const validDate=!hasCalendar||window.beeVoiceCalendarDateR5(p.date);
       confirmBtn.disabled=pending||!validDate||!(hasCalendar||hasCard);
-      if(pending)say('R5 • Wybierz miejsce zapisu dla niejednoznacznych fragmentów.');
-      else if(!validDate)say('R5 • Wpis do kalendarza wymaga daty bieżącego roku. Zmień datę i sprawdź wpis ponownie.');
-      else say('R5 • Sprawdź podział i zatwierdź. Każdy fragment zostanie zapisany tylko raz.');
+      if(pending)say('R6 • Wybierz miejsce zapisu dla niejednoznacznych fragmentów.');
+      else if(!validDate)say('R6 • Wpis do kalendarza wymaga daty bieżącego roku. Zmień datę i sprawdź wpis ponownie.');
+      else say('R6 • Sprawdź podział i zatwierdź. Każdy fragment zostanie zapisany tylko raz.');
     }
     $('bee-voice-preview').addEventListener('click',()=>{
-      if(recognition){say('R5 • Najpierw zatrzymaj dyktowanie i poczekaj na jego zakończenie.');return;}
-      if(proposal?.locked&&proposal.text===txt.value.trim()){say('R5 • Część wpisu jest już zapisana. Ponów zatwierdzenie, aby zapisać tylko pozostałą część.');return;}
+      if(recognition){say('R6 • Najpierw zatrzymaj dyktowanie i poczekaj na jego zakończenie.');return;}
+      if(proposal?.locked&&proposal.text===txt.value.trim()){say('R6 • Część wpisu jest już zapisana. Ponów zatwierdzenie, aby zapisać tylko pozostałą część.');return;}
       invalidate();const t=txt.value.trim();if(!t){say('Najpierw podyktuj lub wpisz treść.');return;}
       const nums=numbers(t);
-      if(nums.length>1){say('R5 • W jednej notatce wskazano różne ule. Podziel ją na osobne wpisy.');return;}
+      if(nums.length>1){say('R6 • W jednej notatce wskazano różne ule. Podziel ją na osobne wpisy.');return;}
       const number=nums[0]??null;
       if(number!==null&&!openSpokenHive(number))return;
       const ctx=window.beeVoiceHiveContext(),date=$('hive-event-date')?.value;
       if(!date){say('Wybierz datę w formularzu zdarzenia powyżej.');return;}
       if(!ctx.apiary){say('Wybierz aktywną pasiekę.');return;}
       const rows=splitPlan(t);
-      if(!rows.length){say('R5 • Podaj treść obserwacji, nie tylko numer ula.');return;}
+      if(!rows.length){say('R6 • Podaj treść obserwacji, nie tylko numer ula.');return;}
       proposal={text:t,number,hive:ctx.hive,apiary:ctx.apiary,apiaryName:ctx.apiaryName,date,rows};
       const header=document.createElement('div');header.textContent='Pasieka: '+ctx.apiaryName+' • Data: '+date+'\nUl: '+(number??('nie podano; dla zapisu do karty: '+(ctx.hive??'—')));
       preview.append(header);
@@ -8218,7 +8228,7 @@ if ("serviceWorker" in navigator) {
       updateReady();
     });
     confirmBtn.addEventListener('click',()=>{
-      if(recognition){say('R5 • Najpierw zakończ dyktowanie.');return;}
+      if(recognition){say('R6 • Najpierw zakończ dyktowanie.');return;}
       const p=proposal,ctx=window.beeVoiceHiveContext();
       if(!p||p.text!==txt.value.trim()||p.hive!==ctx.hive||p.date!==$('hive-event-date')?.value||p.apiary!==ctx.apiary){
         invalidate();say('Zmieniły się dane, pasieka lub wybrany ul. Sprawdź wpis ponownie.');return;
@@ -8229,7 +8239,7 @@ if ("serviceWorker" in navigator) {
       if(calendar.length&&!window.beeVoiceCalendarDateR5(p.date)){updateReady();return;}
       if(card.length&&!openSpokenHive(p.hive))return;
       const checked=window.beeVoiceHiveContext();
-      if(checked.hive!==p.hive||checked.apiary!==p.apiary){invalidate();say('R5 • Zmieniono kartę lub pasiekę. Sprawdź podział ponownie.');return;}
+      if(checked.hive!==p.hive||checked.apiary!==p.apiary){invalidate();say('R6 • Zmieniono kartę lub pasiekę. Sprawdź podział ponownie.');return;}
       if(!window.confirm('Zapisać '+(calendar.length?'obserwacje do kalendarza':'')+(calendar.length&&card.length?' i ':'')+(card.length?'przegląd tylko do karty ula '+p.hive:'')+' z dnia '+p.date+'? Każdy fragment będzie zapisany w jednym miejscu.'))return;
       let cardSaved=p.cardSaved===true,calendarSaved=p.calendarSaved===true;
       try{
@@ -8254,12 +8264,12 @@ if ("serviceWorker" in navigator) {
           p.locked=true;
           for(let i=0;i<p.rows.length;i++){const select=$('bee-r5-destination-'+i);if(select)select.disabled=true;}
         }
-        say('R5 • '+(cardSaved?'Karta zapisana. ':'')+(calendarSaved?'Kalendarz zapisany. ':'')+'Błąd: '+(e.message||e)+'. '+(p.locked?'Ponów zatwierdzenie, aby dokończyć zapis bez powielania.':'Tekst pozostaje w formularzu; sprawdź dane przed ponowną próbą.'));
+        say('R6 • '+(cardSaved?'Karta zapisana. ':'')+(calendarSaved?'Kalendarz zapisany. ':'')+'Błąd: '+(e.message||e)+'. '+(p.locked?'Ponów zatwierdzenie, aby dokończyć zapis bez powielania.':'Tekst pozostaje w formularzu; sprawdź dane przed ponowną próbą.'));
         return;
       }
-      txt.value='';invalidate();lastAutoOpened=null;
+      txt.value='';invalidate();lastAutoOpened=null;notifyDictation();
       const summary=cardSaved&&calendarSaved?'Zapisano osobne fragmenty w karcie ula '+p.hive+' i kalendarzu.':cardSaved?'Zapisano tylko w karcie ula '+p.hive+'.':'Zapisano tylko w kalendarzu.';
-      say('R5 • '+summary);window.alert(summary);
+      say('R6 • '+summary);window.alert(summary);
       if(cardSaved){
         const after=window.beeVoiceHiveContext(),editor=$('hive-editor');
         if(after.hive===p.hive&&after.apiary===p.apiary&&editor&&$('hive-editor-title')?.textContent.trim()==='Karta ula '+p.hive){
@@ -8267,7 +8277,7 @@ if ("serviceWorker" in navigator) {
           editor.scrollIntoView({behavior:'auto',block:'start'});
         }
       }else if(calendarSaved){
-        try{window.beeVoiceShowCalendarR5?.(p.date);}catch(e){say('R5 • Zapisano obserwację. Otwórz dzień '+p.date+' ręcznie.');}
+        try{window.beeVoiceShowCalendarR5?.(p.date);}catch(e){say('R6 • Zapisano obserwację. Otwórz dzień '+p.date+' ręcznie.');}
       }
     });
   }
@@ -8795,15 +8805,17 @@ window.beeSyncPro=(()=>{
  const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??f}catch(_){return f}};
  const put=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
  const device=/Android/i.test(navigator.userAgent)?'Android':/Windows/i.test(navigator.userAgent)?'Windows':'Inne';
- function render(){const e=document.getElementById('bee-sync-pro-report');if(e)e.textContent=device+' | '+(navigator.onLine?'Online':'Offline')+'\nOczekujące próby: '+Object.keys(read(pendingKey,{})).join(', ')+'\n'+read(key,[]).slice(0,12).map(x=>x.time+' '+x.module+': '+x.result).join('\n');}
+ function autoEnabled(n){return window.beeExitModules[n]?.autoEnabled?.()===true;}
+ function autoAllowed(n){return !window.beeExitPaused&&!document.hidden&&navigator.onLine&&autoEnabled(n)&&(window.beeExitModules[n]?.canRetry?.()!==false);}
+ function render(){const e=document.getElementById('bee-sync-pro-report');if(e){const names=Object.keys(read(pendingKey,{}));e.textContent=device+' | '+(navigator.onLine?'Online':'Offline')+'\nOczekujące próby: '+names.map(n=>n+(autoEnabled(n)?'':' (auto WYŁ. — oczekuje na ręczne uruchomienie)')).join(', ')+'\n'+read(key,[]).slice(0,12).map(x=>x.time+' '+x.module+': '+x.result).join('\n');}}
  function mark(n,result){put(key,[{time:new Date().toISOString(),module:n,result},...read(key,[])].slice(0,30));render();}
  function enqueue(n){const p=read(pendingKey,{});p[n]={...p[n],time:Date.now(),attempts:p[n]?.attempts||0,token:crypto.randomUUID()};put(pendingKey,p);return p[n].token;}
- async function execute(n,fn){if(window.beeApiaryPurgeBusy)return false;const existing=read(pendingKey,{})[n];const token=!active&&existing?.token?existing.token:enqueue(n);if(active||Object.values(window.beeExitModules||{}).some(m=>m.busy()))return false;active=true;const work=async()=>{try{if(!navigator.onLine)return false;const queued=read(pendingKey,{});if(queued[n]?.token===token){queued[n].attempts++;put(pendingKey,queued);}window.beeV9.budget();if(!await window.beeSafetyBackup())throw Error('Brak zweryfikowanej kopii przed synchronizacją');const result=await fn();if(!await window.beeSafetyBackup())throw Error('Brak kopii po synchronizacji');if(!result?.ok){mark(n,result?.conflicts?'Konflikty — wymagają sprawdzenia':'Brak potwierdzenia modułu');return false;}const p=read(pendingKey,{});if(p[n]?.token===token)delete p[n];put(pendingKey,p);mark(n,window.beeApiaryPurge?.pendingIds().size?'Zakończono z pominięciem pasiek objętych usuwaniem':'Potwierdzono zakończenie modułu');return true;}catch(e){mark(n,'Wstrzymano: '+e.message);return false;}};try{return await (navigator.locks?navigator.locks.request('bee-sync-pro',{ifAvailable:true},lock=>lock?work():false):work());}catch(e){mark(n,'Błąd blokady: '+e.message);return false;}finally{active=false;render();}}
+ async function execute(n,fn,{automatic=false}={}){if(window.beeApiaryPurgeBusy||(automatic&&!autoAllowed(n)))return false;const existing=read(pendingKey,{})[n];const token=!active&&existing?.token?existing.token:enqueue(n);if(active||Object.values(window.beeExitModules||{}).some(m=>m.busy()))return false;active=true;const work=async()=>{try{if(!navigator.onLine||(automatic&&!autoAllowed(n)))return false;const queued=read(pendingKey,{});if(queued[n]?.token===token){queued[n].attempts++;put(pendingKey,queued);}window.beeV9.budget();if(!await window.beeSafetyBackup())throw Error('Brak zweryfikowanej kopii przed synchronizacją');if(automatic&&!autoAllowed(n))return false;const result=await fn();if(!await window.beeSafetyBackup())throw Error('Brak kopii po synchronizacji');if(!result?.ok){mark(n,result?.conflicts?'Konflikty — wymagają sprawdzenia':'Brak potwierdzenia modułu');return false;}const p=read(pendingKey,{});if(p[n]?.token===token)delete p[n];put(pendingKey,p);mark(n,window.beeApiaryPurge?.pendingIds().size?'Zakończono z pominięciem pasiek objętych usuwaniem':'Potwierdzono zakończenie modułu');return true;}catch(e){mark(n,'Wstrzymano: '+e.message);return false;}};try{return await (navigator.locks?navigator.locks.request('bee-sync-pro',{ifAvailable:true},lock=>lock?work():false):work());}catch(e){mark(n,'Błąd blokady: '+e.message);return false;}finally{active=false;render();}}
  async function runAll(){if(all||active)return;all=true;const btn=document.getElementById('bee-sync-pro-all');if(btn)btn.disabled=true;try{for(const [n,m] of Object.entries(window.beeExitModules||{}).sort(([a],[b])=>Number(b==="hives")-Number(a==="hives"))){if(window.beeExitPaused)break;enqueue(n);try{await m.manual();}catch(e){mark(n,'Błąd modułu: '+e.message);}}}finally{all=false;if(btn)btn.disabled=false;render();}}
- async function retry(){if(all||active||window.beeExitPaused||document.hidden||!navigator.onLine)return;all=true;try{for(const n of Object.keys(read(pendingKey,{}))){const m=window.beeExitModules[n];if(m&&!window.beeExitPaused){try{await m.manual();}catch(e){mark(n,'Błąd ponowienia: '+e.message);}}}}finally{all=false;render();}}
+ async function retry(){if(all||active||window.beeExitPaused||document.hidden||!navigator.onLine)return;all=true;try{for(const n of Object.keys(read(pendingKey,{}))){const m=window.beeExitModules[n];if(m?.retry&&autoAllowed(n)){try{await m.retry();}catch(e){mark(n,'Błąd ponowienia: '+e.message);}}}}finally{all=false;render();}}
  setInterval(retry,120000);window.addEventListener('online',retry);
  function init(){const panel=document.createElement('details');panel.id='bee-sync-pro-collapsible';panel.style.cssText='margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px';panel.innerHTML='<summary style="cursor:pointer;font-weight:bold;padding:10px 0">☁️ BEE FIREBASE SYNC PRO</summary><button type="button" id="bee-sync-pro-all">Synchronizuj wszystkie dane</button><button type="button" id="bee-sync-pro-ack">Potwierdź sprawdzenie raportów</button><pre id="bee-sync-pro-report" style="white-space:pre-wrap"></pre>';document.body.appendChild(panel);window.addEventListener('load',()=>document.body.appendChild(panel),{once:true});document.getElementById('bee-sync-pro-all').onclick=runAll;document.getElementById('bee-sync-pro-ack').onclick=()=>{if(confirm('Czy sprawdzono raporty wszystkich modułów?')){render();}};render();}
- document.addEventListener('DOMContentLoaded',init);window.addEventListener('online',render);window.addEventListener('offline',render);return {execute,runAll,busy:()=>active||all};
+ document.addEventListener('DOMContentLoaded',init);window.addEventListener('online',render);window.addEventListener('offline',render);return {execute,runAll,render,busy:()=>active||all};
 })();
 
 window.beeV9=(()=>{
@@ -8927,7 +8939,7 @@ async function resolve(c,mode){
  }catch(e){say("Nie udało się rozwiązać konfliktu: "+(e?.message||e));busy=false;return;}
  busy=false;await sync(true);
 }
-async function sync(manual=false){return window.beeSyncPro.execute("notes",()=>syncCore(manual));}
+async function sync(manual=false,retrying=false){return window.beeSyncPro.execute("notes",()=>syncCore(manual),{automatic:!manual||retrying});}
 async function syncCore(manual=false){
  if(busy||(!running&&!manual))return;
  if(!navigator.onLine){say("Brak internetu — notatki pozostają lokalnie.");return;}
@@ -9007,12 +9019,12 @@ function arm(){if(timer!==null)clearInterval(timer);timer=setInterval(autoTick,2
 async function start(){
  try{await setup();if(!auth.currentUser){say("Najpierw zaloguj się przez Google w panelu Firebase.");return;}
  if(localStorage.getItem(FLAG)!=="1"&&!confirm("Włączyć synchronizację notatek? Zachowaj kopie JSON obu urządzeń."))return;
- localStorage.setItem(FLAG,"1");running=true;retryAt=0;arm();autoTick();
+ localStorage.setItem(FLAG,"1");running=true;retryAt=0;arm();window.beeSyncPro.render();autoTick();
  }catch(e){say("Błąd inicjalizacji Firebase: "+(e?.message||e));}
 }
-window.beeExitModules.notes={busy:()=>busy,run:()=>running?sync(true):Promise.resolve(),manual:()=>sync(true)};
+window.beeExitModules.notes={busy:()=>busy,autoEnabled:()=>running&&localStorage.getItem(FLAG)==="1",retry:()=>sync(true,true),run:()=>running&&localStorage.getItem(FLAG)==="1"?sync(true):Promise.resolve(),manual:()=>sync(true)};
 $("bee-live-enable").addEventListener("click",start);
-$("bee-live-disable").addEventListener("click",()=>{running=false;stopLive();if(timer!==null)clearInterval(timer);timer=null;localStorage.removeItem(FLAG);say("Synchronizacja wyłączona. Notatki pozostają na urządzeniu.");});
+$("bee-live-disable").addEventListener("click",()=>{running=false;stopLive();if(timer!==null)clearInterval(timer);timer=null;localStorage.removeItem(FLAG);say("Synchronizacja automatyczna wyłączona. Oczekujące próby pozostają w kolejce do ręcznego uruchomienia lub ponownego włączenia.");window.beeSyncPro.render();});
 $("bee-live-check").addEventListener("click",()=>sync(true));
 window.addEventListener("online",autoTick);
 window.addEventListener("offline",autoTick);
@@ -9125,7 +9137,7 @@ async function resolve(c,mode){
  }catch(e){status.textContent="Nie rozwiązano konfliktu: "+(e?.message||e);busy=false;return;}
  busy=false;await sync();
 }
-async function sync(automatic=false){return window.beeSyncPro.execute("hives",()=>syncCore(automatic));}
+async function sync(automatic=false,retrying=false){return window.beeSyncPro.execute("hives",()=>syncCore(automatic),{automatic:automatic||retrying});}
 async function syncCore(automatic=false){
  if(busy)return;
  if(editing()){status.textContent="Zakończ edycję karty przed synchronizacją.";return;}
@@ -9208,9 +9220,9 @@ async function autoCheck(force=false){
  if(Date.now()-lastAttempt<120000)return;
  lastAttempt=Date.now();pending=false;await sync(true);observed=fingerprint();
 }
-window.beeExitModules.hives={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve(),manual:()=>sync()};
+window.beeExitModules.hives={busy:()=>busy,autoEnabled:enabled,canRetry:()=>!editing(),retry:()=>sync(false,true),run:()=>enabled()?sync():Promise.resolve(),manual:()=>sync()};
 $("bee-hive-cloud-run").addEventListener("click",()=>sync());
-toggle.addEventListener("click",()=>{if(enabled())localStorage.removeItem(AUTO);else if(confirm("Włączyć automatyczną synchronizację? Wykonaj kopie JSON obu urządzeń.")){localStorage.setItem(AUTO,"1");pending=true;autoCheck(true);}updateToggle();});
+toggle.addEventListener("click",()=>{if(enabled())localStorage.removeItem(AUTO);else if(confirm("Włączyć automatyczną synchronizację? Wykonaj kopie JSON obu urządzeń.")){localStorage.setItem(AUTO,"1");pending=true;autoCheck(true);}updateToggle();window.beeSyncPro.render();});
 observed=fingerprint();updateToggle();setInterval(()=>autoCheck(),3000);
 window.addEventListener("online",()=>{pending=true;autoCheck(true);});
 if(enabled())autoCheck(true);
@@ -9220,6 +9232,7 @@ if(enabled())autoCheck(true);
 <h3>🎙️ Synchronizacja notatek głosowych</h3>
 <p>Firestore — wersja 5: Android → Windows. Automatyczna synchronizacja podczas pracy aplikacji. Różne nagrania nie są nadpisywane.</p>
 <button id="bee-voice-sync-run" type="button" style="padding:10px;background:#fff1bd;border:1px solid #c49a20;border-radius:7px">🔄 Synchronizuj notatki głosowe</button>
+<button id="bee-voice-sync-auto" type="button" style="padding:10px;background:#fff1bd;border:1px solid #c49a20;border-radius:7px">Automatyczna synchronizacja nagrań: WŁ.</button>
 <button id="bee-voice-resolve" type="button" hidden style="padding:10px;background:#fff1bd;border:1px solid #c49a20;border-radius:7px">Rozwiąż konflikt nagrania</button>
 <div id="bee-voice-sync-status" style="white-space:pre-wrap;font-size:13px;margin-top:9px">Oczekiwanie na synchronizację.</div></section>
 <script type="module" id="bee-voice-cloud-engine">
@@ -9233,6 +9246,10 @@ function add(db,record){return new Promise((ok,no)=>{const t=db.transaction('voi
 const sender=/Android/i.test(navigator.userAgent);
 button.textContent=sender?"🔄 Wyślij nagrania do Windows (V5)":"🔄 Pobierz nagrania z Androida (V5)";
 const resolveButton=document.getElementById('bee-voice-resolve');
+const voiceAutoButton=document.getElementById('bee-voice-sync-auto');
+const voiceAutoKey='bee-voice-auto-r6';
+const voiceAutoEnabled=()=>localStorage.getItem(voiceAutoKey)!=='0';
+const voiceAutoLabel=()=>{voiceAutoButton.textContent='Automatyczna synchronizacja nagrań: '+(voiceAutoEnabled()?'WŁ.':'WYŁ.');};
 resolveButton.hidden=!sender;
 const journal='bee-voice-v3-delete:';
 // Local suppression is scoped to the exact key and audio digest, not the date alone.
@@ -9246,13 +9263,13 @@ window.beeVoiceRememberDeletion=async(key,blob)=>{
  if(!uid) return;
  localStorage.setItem(journal+uid+':'+key, digest);
 };
-function schedule(){if(document.hidden||!navigator.onLine)return;clearTimeout(timer);timer=setTimeout(()=>window.beeV9.auto("voice",()=>run(false,true)),1500);}
+function schedule(){if(!voiceAutoEnabled()||document.hidden||!navigator.onLine||window.beeExitPaused)return;clearTimeout(timer);timer=setTimeout(()=>{if(voiceAutoEnabled())window.beeV9.auto("voice",()=>run(false,true));},1500);}
 async function removeMatching(db,key,record){if(!await window.beeSafetyBackup())throw Error("Brak kopii przed usunięciem nagrania");return new Promise((ok,no)=>{
  const t=db.transaction('voiceNotes','readwrite'),st=t.objectStore('voiceNotes'),q=st.get(key);let removed=false;
  q.onsuccess=()=>{const v=q.result;if(v&&v.updatedAt===record.updatedAt&&v.blob.size===record.blob.size){st.delete(key);removed=true;}};
  t.oncomplete=()=>ok(removed);t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);
 });}
-async function run(resolve=false,automatic=false){return window.beeSyncPro.execute("voice",()=>runCore(resolve,automatic));}
+async function run(resolve=false,automatic=false,retrying=false){return window.beeSyncPro.execute("voice",()=>runCore(resolve,automatic),{automatic:automatic||retrying});}
 async function runCore(resolve=false,automatic=false){
  resolve=resolve===true;
  if(button.disabled){pending=true;return;}
@@ -9268,7 +9285,7 @@ async function runCore(resolve=false,automatic=false){
  const localDb=await window.beeVoiceSyncLocal.open();
  window.beeV9.account(uid);await window.beeApiaryPurge?.syncCheck(fs,auth,db,uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'voiceSyncV1');const local=new Map((await read(localDb)).map(r=>[r.key,r]));const remote=new Map();
  if(sender)localStorage.setItem('bee-voice-v3-uid',uid);
- for(const d of (await window.beeV9.collectionRead(fs,auth,col,automatic,()=>true)).docs){const m=d.data();if(valid(m.key)&&d.id===await keyHash(m.key))remote.set(m.key,m);}
+ for(const d of (await window.beeV9.collectionRead(fs,auth,col,automatic,voiceAutoEnabled)).docs){const m=d.data();if(valid(m.key)&&d.id===await keyHash(m.key))remote.set(m.key,m);}
  const deleted=new Map();
  if(sender)for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i),prefix=journal+uid+':';if(k.startsWith(prefix))deleted.set(k.slice(prefix.length),localStorage.getItem(k));}
  for(const key of new Set([...local.keys(),...remote.keys(),...deleted.keys()])){
@@ -9319,7 +9336,9 @@ async function runCore(resolve=false,automatic=false){
  return {ok:(conflicts + skipped)===0,conflicts:(conflicts + skipped)};
 }catch(e){status.textContent=report()+'\nPrzerwano: '+e.message;}finally{button.disabled=false;resolveButton.disabled=false;if(pending){pending=false;schedule();}}
 }
-window.beeExitModules.voice={busy:()=>button.disabled,run:()=>run(),manual:()=>run()};
+window.beeExitModules.voice={busy:()=>button.disabled,autoEnabled:voiceAutoEnabled,retry:()=>run(false,false,true),run:()=>voiceAutoEnabled()?run():Promise.resolve(),manual:()=>run()};
+voiceAutoButton.onclick=()=>{if(voiceAutoEnabled()){localStorage.setItem(voiceAutoKey,'0');clearTimeout(timer);pending=false;}else if(confirm('Włączyć automatyczną synchronizację nagrań?')){localStorage.removeItem(voiceAutoKey);schedule();}voiceAutoLabel();window.beeSyncPro.render();};
+voiceAutoLabel();
 button.addEventListener('click',()=>run());
 resolveButton.addEventListener('click',()=>{if(sender)run(true);});
 window.addEventListener('bee-voice-changed',()=>{if(sender)schedule();});
@@ -9337,7 +9356,7 @@ const read=k=>{const a=JSON.parse(localStorage.getItem(k)||'[]');if(!Array.isArr
 const canon=x=>JSON.stringify(x,(_k,v)=>v && typeof v==='object' && !Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const eq=(a,b)=>canon(a)===canon(b);
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
-async function sync(resolve=false,automaticMode=false){return window.beeSyncPro.execute("finance",()=>syncCore(resolve,automaticMode));}
+async function sync(resolve=false,automaticMode=false,retrying=false){return window.beeSyncPro.execute("finance",()=>syncCore(resolve,automaticMode),{automatic:automaticMode||retrying});}
 async function syncCore(resolve=false,automaticMode=false){if(busy||!navigator.onLine)return;busy=true;button.disabled=true;document.getElementById("fin-sync-resolve").disabled=true;try{
 if(!db){({auth,db}=await window.beeFirebase.prepare());fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);}await auth.authStateReady();const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się do Firebase.');
 const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');};
@@ -9354,8 +9373,8 @@ guard();if(localStorage.getItem(k)!==initial)throw Error('Dane lokalne zmieniły
 if(received&&typeof stage5Render==='function')stage5Render();status.textContent=`Finanse — wysłano: ${sent} | pobrano: ${received} | zgodne: ${same} | konflikty: ${conflicts.length}`+(conflicts.length?'\nZachowano obie wersje: '+conflicts.join('\n'):'');
 return {ok:(conflicts.length)===0,conflicts:(conflicts.length)};
 }catch(e){status.textContent='Synchronizacja finansów wstrzymana: '+e.message;}finally{busy=false;button.disabled=false;document.getElementById("fin-sync-resolve").disabled=false;}}
-window.beeExitModules.finance={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve(),manual:()=>sync()};
-const enabled=()=>localStorage.getItem('bee-fin-auto-v6')==='1';const label=()=>toggle.textContent='Automatyczna synchronizacja finansów: '+(enabled()?'WŁ.':'WYŁ.');button.onclick=()=>sync();document.getElementById("fin-sync-resolve").onclick=()=>sync(true);toggle.onclick=()=>{if(enabled())localStorage.removeItem('bee-fin-auto-v6');else if(confirm('Włączyć synchronizację finansów? Wykonaj kopie danych obu urządzeń.')){localStorage.setItem('bee-fin-auto-v6','1');sync();}label();};label();setInterval(()=>{if(enabled())window.beeV9.auto("finance",()=>sync(false,true));},120000);window.addEventListener('online',()=>{if(enabled())window.beeV9.auto("finance",()=>sync(false,true));});if(enabled())window.beeV9.auto("finance",()=>sync(false,true));
+window.beeExitModules.finance={busy:()=>busy,autoEnabled:()=>enabled(),retry:()=>sync(false,false,true),run:()=>enabled()?sync():Promise.resolve(),manual:()=>sync()};
+const enabled=()=>localStorage.getItem('bee-fin-auto-v6')==='1';const label=()=>toggle.textContent='Automatyczna synchronizacja finansów: '+(enabled()?'WŁ.':'WYŁ.');button.onclick=()=>sync();document.getElementById("fin-sync-resolve").onclick=()=>sync(true);toggle.onclick=()=>{if(enabled())localStorage.removeItem('bee-fin-auto-v6');else if(confirm('Włączyć synchronizację finansów? Wykonaj kopie danych obu urządzeń.')){localStorage.setItem('bee-fin-auto-v6','1');sync(false,true);}label();window.beeSyncPro.render();};label();setInterval(()=>{if(enabled())window.beeV9.auto("finance",()=>sync(false,true));},120000);window.addEventListener('online',()=>{if(enabled())window.beeV9.auto("finance",()=>sync(false,true));});if(enabled())window.beeV9.auto("finance",()=>sync(false,true));
 })();
 </script>
 <style>#wh-panel button{padding:10px;border:1px solid #c49a20;border-radius:8px;background:#fff1bd;color:#302600;font:inherit;margin:4px;cursor:pointer}#wh-panel pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><section id="wh-panel" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5"><h3>📦 Synchronizacja magazynu</h3><p>Android ↔ Windows. Wspólny stan wszystkich pasiek (stan początkowy pasieki 1). Dawne magazyny pozostałych pasiek pozostają archiwum; ich zapasy nie są sumowane.</p><button id="wh-run" type="button">🔄 Synchronizuj magazyn</button><button id="wh-auto" type="button"></button><button id="wh-resolve" type="button">Rozwiąż konflikt magazynu</button><div id="wh-status" role="status">Oczekiwanie na synchronizację.</div><div id="wh-last" aria-live="polite">Ostatnia udana synchronizacja: —</div><div id="wh-conflicts"></div></section>
@@ -9371,7 +9390,7 @@ function save(id,x){validate(x);const old=types.map(t=>localStorage.getItem(key(
 function refresh(){for(const fn of [typeof s6Render==='function'?s6Render:null,typeof stage5Render==='function'?stage5Render:null,window.beeFeedingRender]){try{if(typeof fn==='function')fn();}catch(e){console.warn('Magazyn: błąd widoku',e);}}}
 const enabled=()=>localStorage.getItem('bee-wh-auto-v7')==='1',label=()=>buttons[2].textContent='Automatyczna synchronizacja magazynu: '+(enabled()?'WŁ.':'WYŁ.');
 function lock(v){busy=v;buttons.forEach(b=>b.disabled=v);}
-async function sync(resolve=false,automaticMode=false){return window.beeSyncPro.execute("warehouse",()=>syncCore(resolve,automaticMode));}
+async function sync(resolve=false,automaticMode=false,retrying=false){return window.beeSyncPro.execute("warehouse",()=>syncCore(resolve,automaticMode),{automatic:automaticMode||retrying});}
 async function syncCore(resolve=false,automaticMode=false){if(busy)return;if(!navigator.onLine){status.textContent='Offline — dane pozostają lokalnie.';return;}lock(true);panel.replaceChildren();try{
 if(!db){({auth,db}=await window.beeFirebase.prepare());fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);}await auth.authStateReady();const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się do Firebase.');const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');};
 window.beeV9.account(uid);await window.beeApiaryPurge?.syncCheck(fs,auth,db,uid);window.beeV9.check();const col=fs.collection(db,'users',uid,'warehouseSyncV7'),snap=await window.beeV9.collectionRead(fs,auth,col,automaticMode,enabled,()=>schedule(0));guard();const held=window.beeApiaryPurge.pendingIds();
@@ -9390,11 +9409,11 @@ conflicts++;const box=document.createElement('div'),pre=document.createElement('
 }if(deferShared)conflicts++;status.textContent=(deferShared?"Wspólny magazyn czeka na zakończenie usuwania. ":"")+`Magazyn — wysłano: ${sent} | pobrano: ${received} | zgodne: ${same} | konflikty: ${conflicts} (pasieki)`;$('wh-last').textContent="Ostatnia udana synchronizacja: "+new Date().toLocaleString("pl-PL");
 return {ok:(conflicts)===0,conflicts:(conflicts)};
 }catch(e){status.textContent='Synchronizacja magazynu wstrzymana: '+e.message;}finally{lock(false);if(pending){pending=false;schedule(3000);}}}
-window.beeExitModules.warehouse={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve(),manual:()=>sync()};
+window.beeExitModules.warehouse={busy:()=>busy,autoEnabled:()=>enabled(),retry:()=>sync(false,false,true),run:()=>enabled()?sync():Promise.resolve(),manual:()=>sync()};
 function allowed(){return enabled()&&!document.hidden&&!window.beeExitPaused&&navigator.onLine;}
 function automatic(){if(!allowed())return;if(busy){pending=true;return;}sync(false,true);}
 function schedule(delay=3000){if(!allowed())return;clearTimeout(timer);timer=setTimeout(()=>{timer=null;automatic();},delay);}
-buttons[0].onclick=()=>sync();buttons[1].onclick=()=>sync(true);buttons[2].onclick=()=>{if(enabled()){localStorage.removeItem('bee-wh-auto-v7');clearTimeout(timer);pending=false;}else if(confirm('Włączyć automatyczną synchronizację magazynu? Najpierw wykonaj kopie danych.')){localStorage.setItem('bee-wh-auto-v7','1');schedule(0);}label();};label();
+buttons[0].onclick=()=>sync();buttons[1].onclick=()=>sync(true);buttons[2].onclick=()=>{if(enabled()){localStorage.removeItem('bee-wh-auto-v7');clearTimeout(timer);pending=false;}else if(confirm('Włączyć automatyczną synchronizację magazynu? Najpierw wykonaj kopie danych.')){localStorage.setItem('bee-wh-auto-v7','1');schedule(0);}label();window.beeSyncPro.render();};label();
 setInterval(automatic,120000);window.addEventListener('bee-warehouse-changed',()=>schedule());window.addEventListener('storage',e=>{if(e.key&&/^bee-stage6-(inventory|movements):/.test(e.key))schedule();});window.addEventListener('online',()=>schedule(0));document.addEventListener('visibilitychange',()=>schedule(0));schedule(0);
 })();
 </script>
@@ -9406,7 +9425,7 @@ const read=k=>{const a=JSON.parse(localStorage.getItem(k)||'[]');if(!Array.isArr
 const canon=x=>JSON.stringify(x,(_k,v)=>v && typeof v==='object' && !Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const eq=(a,b)=>canon(a)===canon(b);
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
-async function sync(resolve=false,automaticMode=false){return window.beeSyncPro.execute("tasks",()=>syncCore(resolve,automaticMode));}
+async function sync(resolve=false,automaticMode=false,retrying=false){return window.beeSyncPro.execute("tasks",()=>syncCore(resolve,automaticMode),{automatic:automaticMode||retrying});}
 async function syncCore(resolve=false,automaticMode=false){if(busy)return;if(!navigator.onLine){status.textContent="Offline — zadania pozostają lokalnie.";return;}busy=true;button.disabled=true;document.getElementById("task-sync-resolve").disabled=true;try{
 if(!db){({auth,db}=await window.beeFirebase.prepare());fs=window.beeV9.sdk(await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),auth);}await auth.authStateReady();const uid=auth.currentUser?.uid;if(!uid)throw Error('Zaloguj się do Firebase.');
 const guard=()=>{if(auth.currentUser?.uid!==uid)throw Error('Zmieniono konto.');};
@@ -9423,7 +9442,7 @@ guard();if(localStorage.getItem(k)!==initial)throw Error('Dane lokalne zmieniły
 if(received&&typeof window.beeRenderTasks==='function')window.beeRenderTasks();status.textContent=`Lista prac — wysłano: ${sent} | pobrano: ${received} | zgodne: ${same} | konflikty: ${conflicts.length}`+(conflicts.length?'\nZachowano obie wersje: '+conflicts.join('\n'):'');
 return {ok:(conflicts.length)===0,conflicts:(conflicts.length)};
 }catch(e){status.textContent='Synchronizacja listy prac wstrzymana: '+e.message;}finally{busy=false;button.disabled=false;document.getElementById("task-sync-resolve").disabled=false;}}
-window.beeExitModules.tasks={busy:()=>busy,run:()=>enabled()?sync():Promise.resolve(),manual:()=>sync()};
+window.beeExitModules.tasks={busy:()=>busy,autoEnabled:()=>enabled(),retry:()=>sync(false,false,true),run:()=>enabled()?sync():Promise.resolve(),manual:()=>sync()};
 let timer=null, running=false, pending=false, failures=0;
 const enabled=()=>localStorage.getItem('bee-task-auto-v8')==='1';
 const allowed=()=>enabled()&&navigator.onLine&&!document.hidden&&!window.beeExitPaused;
@@ -9431,7 +9450,7 @@ function schedule(delay=3000){pending=true;if(!allowed()||running)return;clearTi
 async function drain(){timer=null;if(!allowed()||running||!pending)return;if(window.beeSyncPro.busy()||busy){schedule(3000);return;}running=true;pending=false;try{const ok=await sync(false,true);if(ok){failures=0;}else if(status.textContent.includes("Zachowano obie wersje:")){failures=0;}else{failures++;pending=true;}}catch(e){failures++;pending=true;}finally{running=false;if(pending&&allowed())schedule(failures?Math.min(120000,5000*2**Math.min(failures,5)):3000);}}
 window.addEventListener('bee-tasks-changed',()=>schedule());
 window.addEventListener('storage',e=>{if(e.key&&valid(e.key))schedule();});
-const label=()=>toggle.textContent='Automatyczna synchronizacja listy prac: '+(enabled()?'WŁ.':'WYŁ.');button.onclick=()=>sync();document.getElementById("task-sync-resolve").onclick=()=>sync(true);toggle.onclick=()=>{if(enabled())localStorage.removeItem('bee-task-auto-v8');else if(confirm('Włączyć synchronizację listy prac? Wykonaj kopie danych obu urządzeń.')){localStorage.setItem('bee-task-auto-v8','1');sync();}label();};label();setInterval(()=>{if(enabled())schedule(0);},120000);window.addEventListener('online',()=>{if(enabled())schedule(0);});document.addEventListener('visibilitychange',()=>{if(enabled())schedule(0);});if(enabled())schedule(0);
+const label=()=>toggle.textContent='Automatyczna synchronizacja listy prac: '+(enabled()?'WŁ.':'WYŁ.');button.onclick=()=>sync();document.getElementById("task-sync-resolve").onclick=()=>sync(true);toggle.onclick=()=>{if(enabled())localStorage.removeItem('bee-task-auto-v8');else if(confirm('Włączyć synchronizację listy prac? Wykonaj kopie danych obu urządzeń.')){localStorage.setItem('bee-task-auto-v8','1');sync(false,true);}label();window.beeSyncPro.render();};label();setInterval(()=>{if(enabled())schedule(0);},120000);window.addEventListener('online',()=>{if(enabled())schedule(0);});document.addEventListener('visibilitychange',()=>{if(enabled())schedule(0);});if(enabled())schedule(0);
 })();
 </script>
 
