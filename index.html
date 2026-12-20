@@ -2547,7 +2547,7 @@ font-weight:bold;
     </section>
     <section id="bee-voice-inspection" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5">
       <h4 style="margin:0 0 8px">🎙️ Głosowy przegląd ula</h4>
-      <p style="font-size:13px;margin:0 0 9px">Najpierw wybierz kartę ula. Powiedz np. „ul 28, matka widziana, czerw 4 ramki, gniazdo 10 ramek”. Sprawdź i zatwierdź rozpoznany tekst przed zapisaniem.</p>
+      <p style="font-size:13px;margin:0 0 9px">R3 ANDROID • Powiedz np. „ul 5, matka widziana, czerw 4 ramki” — karta otworzy się automatycznie. Sprawdź i zatwierdź rozpoznany tekst przed zapisaniem.</p>
       <div class="hive-toolbar">
         <button type="button" id="bee-voice-start">🎤 Rozpocznij dyktowanie</button>
         <button type="button" id="bee-voice-stop" disabled>⏹ Zatrzymaj</button>
@@ -2559,7 +2559,7 @@ font-weight:bold;
       <div class="hive-toolbar"><button type="button" id="bee-voice-preview">🔍 Sprawdź wpis</button></div>
       <div id="bee-voice-preview-box" aria-live="polite" style="font-size:13px;margin:8px 0;white-space:pre-wrap"></div>
       <div class="hive-toolbar"><button type="button" id="bee-voice-confirm" disabled>✅ Zatwierdź i zapisz przegląd</button></div>
-      <div id="bee-voice-status" role="status" style="font-size:13px;color:#574414"></div>
+      <div id="bee-voice-status" role="status" aria-live="polite" style="font-size:13px;color:#574414">R3 ANDROID • Gotowy do dyktowania.</div>
     </section>
     <section id="bee-varroa-monitor" style="margin:14px 0;padding:12px;border:1px solid #d9bd63;border-radius:10px;background:#fffdf5">
       <h4 class="hive-section-title">🔬 Monitoring warrozy</h4>
@@ -3448,6 +3448,7 @@ function initVoiceNoteControls() {
       </div>
       <audio controls preload="none" aria-label="Odtwarzanie notatki głosowej"></audio>
       <small class="voice-status">Wybierz dzień w kalendarzu.</small>
+      <small class="voice-status bee-voice-hive-status" role="status" aria-live="polite">R3 ANDROID • Powiedz „ul 5”, aby otworzyć kartę.</small>
     `;
 
     const saveButton = [...box.querySelectorAll("button")].find(button =>
@@ -3458,6 +3459,7 @@ function initVoiceNoteControls() {
     else field.insertAdjacentElement("afterend", panel);
 
     const status = panel.querySelector(".voice-status");
+    const hiveStatus = panel.querySelector(".bee-voice-hive-status");
     const recordButton = panel.querySelector('[data-action="record"]');
     const stopRecordButton = panel.querySelector('[data-action="stop-record"]');
     const playButton = panel.querySelector('[data-action="play"]');
@@ -3615,6 +3617,8 @@ function initVoiceNoteControls() {
       }
 
       const dateKey = selectedNoteDateKey();
+      let sessionText="", lastOpened=null;
+      hiveStatus.textContent="R3 • Oczekuję na numer ula…";
       const recognition = new SpeechRecognition();
       recognition.lang = "pl-PL";
       recognition.continuous = true;
@@ -3631,7 +3635,7 @@ function initVoiceNoteControls() {
         }
         let transcript = "";
         for (let i = event.resultIndex; i < event.results.length; i++) {
-          if (event.results[i].isFinal) transcript += event.results[i][0].transcript;
+          if (event.results[i].isFinal) transcript += " " + event.results[i][0].transcript;
         }
         transcript = transcript.trim();
         if (!transcript) return;
@@ -3644,6 +3648,17 @@ function initVoiceNoteControls() {
         writeNoteForDate(dateKey, target.value);
         updateMarkers();
         setTimeout(autoScaleCalendarText, 50);
+        // Kalendarz zapisuje tekst jak dotychczas (wspólna notatka dnia); nawigacja nie zapisuje przeglądu.
+        sessionText=(sessionText+" "+transcript).trim();
+        try {
+          const n=beeVoiceNumberR3(sessionText);
+          if(n===null){hiveStatus.textContent="R3 • Tekst zapisany. Oczekuję na numer ula.";return;}
+          if(lastOpened===n && selectedHiveNumber===n)return;
+          const result=beeVoiceOpenHiveR3(n);
+          hiveStatus.textContent=result.message;
+          document.getElementById("bee-voice-status").textContent=result.message;
+          if(result.ok)lastOpened=n;
+        }catch(error){hiveStatus.textContent="R3 • Błąd: "+(error.message||error);}
       };
 
       recognition.onerror = event => {
@@ -6101,6 +6116,78 @@ window.beeVoiceHiveContext = function(){
 };
 window.beeVoiceSaveHiveEvent = function(){ return addHiveEvent(); };
 
+// VOICE AUTO HIVE CARD FIX R3 ANDROID — wspólna nawigacja dla obu modułów dyktowania.
+function beeVoiceNumberR3(text) {
+  const clean=String(text||'').toLocaleLowerCase('pl-PL').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l')
+    .replace(/[‐‑‒–—]/g,'-');
+  const units={jeden:1,jedna:1,jedno:1,dwa:2,dwie:2,trzy:3,cztery:4,piec:5,szesc:6,siedem:7,osiem:8,dziewiec:9,zero:0};
+  const teens={dziesiec:10,jedenascie:11,dwanascie:12,trzynascie:13,czternascie:14,pietnascie:15,szesnascie:16,siedemnascie:17,osiemnascie:18,dziewietnascie:19};
+  const tens={dwadziescia:20,trzydziesci:30,czterdziesci:40,piecdziesiat:50,szescdziesiat:60,siedemdziesiat:70,osiemdziesiat:80,dziewiecdziesiat:90};
+  const has=(map,k)=>Object.prototype.hasOwnProperty.call(map,k);
+  let number=null;
+  // Ostatnie wyraźne wskazanie ula; liczby ramek i daty nie są numerami ula.
+  const markers=/(?:^|[^a-z0-9])(?:ul|ula|ulu)(?![a-z])(?:\s+(?:nr\.?|numer(?:ze|em)?))?[\s:#.\-]*|^\s*(?:numer(?:ze|em)?|nr\.?)[\s:#.\-]+/g;
+  for(const marker of clean.matchAll(markers)){
+    const rest=clean.slice(marker.index+marker[0].length);
+    const digit=rest.match(/^\d+(?![a-z0-9])/);
+    if(digit){number=Number(digit[0]);continue;}
+    const words=rest.match(/^[a-z]+(?:[\s-]+[a-z]+)?/)?.[0].split(/[\s-]+/)||[];
+    const a=words[0], b=words[1];
+    if(a==='sto') number=100+(has(units,b)?units[b]:has(teens,b)?teens[b]:has(tens,b)?tens[b]:0);
+    else if(has(tens,a))number=tens[a]+(has(units,b)?units[b]:0);
+    else if(has(teens,a))number=teens[a];
+    else if(has(units,a))number=units[a];
+  }
+  return number;
+}
+
+function beeVoiceOpenHiveR3(n) {
+  const fail=message=>({ok:false,number:n,message:'R3 • '+message});
+  try {
+    if(!Number.isInteger(n)||n<1||n>100)return fail('Nieprawidłowy numer ula: '+n+'. Zakres 1–100.');
+    if(window.beeExitPaused || beeApiaryArchiveBusy)return fail('Trwa zamykanie aplikacji lub zmiana pasieki. Spróbuj ponownie.');
+    const currentId=currentApiary?.id;
+    const owner=localStorage.getItem('bee-hive-owner:'+n);
+    const currentCard=()=>Array.from(document.querySelectorAll('#hive-card-list .hive-card strong'))
+      .some(el=>el.textContent.trim()==='🐝 Ul '+n);
+    const candidates=beeApiaryArchive.active().filter(a=>{
+      if(!beeHiveBelongsHere(n,a.id))return false;
+      const deleted=JSON.parse(localStorage.getItem('bee-hive-deleted:'+a.id)||'[]');
+      if(!Array.isArray(deleted))throw Error('Nieprawidłowa lista usuniętych uli w pasiece '+a.name);
+      if(deleted.map(Number).includes(n))return false;
+      const profiles=JSON.parse(localStorage.getItem('bee-hive-profiles:'+a.id)||'{}');
+      if(!profiles||typeof profiles!=='object'||Array.isArray(profiles))throw Error('Nieprawidłowa lista kart w pasiece '+a.name);
+      const hasProfile=Object.prototype.hasOwnProperty.call(profiles,String(n));
+      if(a.id===currentId && currentCard())return true; // Ta sama lista, z której korzysta ręczny wybór.
+      if(hasProfile)return true;
+      // Licznik jest zakresem numerów, nie liczbą istniejących kart. Uwzględnij też ustawienia starszych kopii.
+      const saved=localStorage.getItem('bee-hive-count:'+a.id);
+      const actual=a.id===currentId?document.getElementById('hive-card-count')?.value:null;
+      const settings=JSON.parse(localStorage.getItem('bee-apiary-settings:'+a.id)||'{}');
+      const count=Number(actual || saved || settings?.hivesCount || 0);
+      // Jawny przydział jest dodatkowym dowodem istnienia przeniesionej karty.
+      return owner===a.id || (Number.isFinite(count)&&n<=Math.min(count,100));
+    });
+    if(candidates.length!==1)return fail(candidates.length?'Ul '+n+' występuje w kilku pasiekach. Wybierz pasiekę ręcznie.':'Nie znaleziono aktywnej karty ula '+n+' (sprawdzono pasieki i usunięte karty).');
+    const target=candidates[0];
+    if(currentId!==target.id)switchApiary(target.id);
+    if(currentApiary?.id!==target.id)return fail('Nie udało się przełączyć pasieki.');
+    // Otwieranie jest synchroniczne; ten sam mechanizm jest używany przy nawigacji z mapy.
+    const editor=document.getElementById('hive-editor');
+    if(!editor)return fail('Brak widoku karty ula.');
+    for(let el=editor;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;
+    openHiveFromMap(n);
+    const title=document.getElementById('hive-editor-title')?.textContent.trim();
+    if(selectedHiveNumber!==n || title!=='Karta ula '+n || !currentCard())return fail('Nie udało się potwierdzić otwarcia karty ula '+n+'.');
+    return {ok:true,number:n,apiary:target.id,apiaryName:target.name,message:'R3 • Otwarto kartę ula '+n+' — '+target.name+'.'};
+  }catch(error){return fail('Błąd wyszukiwania lub otwierania ula '+n+': '+(error.message||error));}
+}
+// Wystawiamy wyłącznie dedykowany most do drugiego panelu; archiwum pozostaje w swoim zakresie.
+window.beeVoiceNumberR3=beeVoiceNumberR3;
+window.beeVoiceOpenHiveR3=beeVoiceOpenHiveR3;
+
+
 function addHiveEvent() {
   const dateValue = document.getElementById("hive-event-date").value;
   const type = document.getElementById("hive-event-type").value;
@@ -7930,82 +8017,21 @@ if ("serviceWorker" in navigator) {
     const $ = id => document.getElementById(id);
     const start=$('bee-voice-start'), stop=$('bee-voice-stop'), txt=$('bee-voice-text');
     const preview=$('bee-voice-preview-box'), confirmBtn=$('bee-voice-confirm'), status=$('bee-voice-status');
-    if(!start||!stop||!txt||!preview||!confirmBtn) return;
-    if(typeof window.beeVoiceHiveContext!=='function'){status.textContent='Moduł kart uli nie został uruchomiony. Odśwież aplikację.';return;}
+    if(!start||!stop||!txt||!preview||!confirmBtn||!status) return;
+    if(typeof window.beeVoiceHiveContext!=='function'||typeof window.beeVoiceOpenHiveR3!=='function'||typeof window.beeVoiceNumberR3!=='function'){status.textContent='R3 • Moduł kart uli nie został uruchomiony. Odśwież aplikację.';return;}
     let recognition=null, proposal=null, capturedHive=null, lastAutoOpened=null;
     const say=s=>{status.textContent=s;};
     function invalidate(){proposal=null;confirmBtn.disabled=true;preview.textContent='';}
     txt.addEventListener('input',invalidate);
 
-    function polishNumber(text){
-      const t=String(text||'').toLocaleLowerCase('pl-PL').replace(/[.,!?;:]/g,' ').replace(/\s+/g,' ').trim();
-      const digit=t.match(/\b(?:ul|ula|ulu|numer(?:ze)?)(?:\s+nr\.?)?\s+(\d{1,3})\b/i);
-      if(digit)return Number(digit[1]);
-      const words=t.match(/\b(?:ul|ula|ulu|numer(?:ze)?)(?:\s+nr\.?)?\s+([a-ząćęłńóśźż -]+?)(?=,|\.|;|$|\s+(?:matka|czerw|gniazdo|gnieździe|ramki|ramek)\b)/i);
-      if(!words)return null;
-      const units={'zero':0,'jeden':1,'jedna':1,'jedno':1,'dwa':2,'dwie':2,'trzy':3,'cztery':4,'pięć':5,'piec':5,'sześć':6,'szesc':6,'siedem':7,'osiem':8,'dziewięć':9,'dziewiec':9};
-      const teens={'dziesięć':10,'dziesiec':10,'jedenaście':11,'jedenascie':11,'dwanaście':12,'dwanascie':12,'trzynaście':13,'trzynascie':13,'czternaście':14,'czternascie':14,'piętnaście':15,'pietnascie':15,'szesnaście':16,'szesnascie':16,'siedemnaście':17,'siedemnascie':17,'osiemnaście':18,'osiemnascie':18,'dziewiętnaście':19,'dziewietnascie':19};
-      const tens={'dwadzieścia':20,'dwadziescia':20,'trzydzieści':30,'trzydziesci':30,'czterdzieści':40,'czterdziesci':40,'pięćdziesiąt':50,'piecdziesiat':50,'sześćdziesiąt':60,'szescdziesiat':60,'siedemdziesiąt':70,'siedemdziesiat':70,'osiemdziesiąt':80,'osiemdziesiat':80,'dziewięćdziesiąt':90,'dziewiecdziesiat':90};
-      const hundreds={'sto':100};
-      const parts=words[1].trim().split(/[\s-]+/).filter(Boolean);
-      let value=0;
-      for(const w of parts){if(units[w]!=null)value+=units[w];else if(teens[w]!=null)value+=teens[w];else if(tens[w]!=null)value+=tens[w];else if(hundreds[w]!=null)value+=hundreds[w];else return null;}
-      return Number.isInteger(value)&&value>=1&&value<=100?value:null;
-    }
-
+    function polishNumber(text){return window.beeVoiceNumberR3(text);}
     function openSpokenHive(n){
-      if(!Number.isInteger(n)||n<1||n>100)return false;
-      if(typeof beeApiaryArchive?.active!=='function'||typeof beeHiveBelongsHere!=='function'){
-        say('Nie można teraz wyszukać ula. Wybierz kartę ręcznie.');return false;
-      }
-      const candidates=beeApiaryArchive.active().filter(a=>{
-        if(!beeHiveBelongsHere(n,a.id))return false;
-        let deleted=[];
-        try{deleted=JSON.parse(localStorage.getItem('bee-hive-deleted:'+a.id)||'[]');}catch(_){}
-        if(!Array.isArray(deleted)||deleted.map(Number).includes(n))return false;
-
-        // Karta może istnieć mimo braku/nieaktualnej wartości licznika uli.
-        // Najpierw sprawdzamy zapisany profil; dopiero potem limit kart dla pasieki.
-        let profiles={};
-        try{profiles=JSON.parse(localStorage.getItem('bee-hive-profiles:'+a.id)||'{}');}catch(_){}
-        if(profiles && Object.prototype.hasOwnProperty.call(profiles,String(n)))return true;
-
-        const saved=localStorage.getItem('bee-hive-count:'+a.id);
-        const current=window.beeVoiceHiveContext().apiary===a.id?$('hive-card-count')?.value:null;
-        const countValue=saved!==null?saved:(current!==null&&current!==undefined?current:1);
-        const count=Number(countValue);
-        return Number.isFinite(count)&&count>=n;
-      });
-      if(candidates.length!==1){
-        say(candidates.length?'Numer ula '+n+' występuje w kilku pasiekach. Wybierz pasiekę ręcznie.':'Nie znaleziono aktywnej karty ula nr '+n+'.');
-        return false;
-      }
-      const target=candidates[0];
-      if(window.beeVoiceHiveContext().apiary!==target.id){
-        if(typeof window.switchApiary!=='function'){say('Nie można przełączyć pasieki automatycznie.');return false;}
-        window.switchApiary(target.id);
-      }
-      const openCard=()=>{
-        const editor=$('hive-editor');
-        for(let el=editor;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;
-        if(typeof window.openHiveFromMap!=='function'){
-          say('Nie można otworzyć karty ula automatycznie.');return;
-        }
-        // Po zmianie pasieki pozwalamy najpierw odświeżyć jej dane i listę kart.
-        window.openHiveFromMap(n);
-        if(Number(window.selectedHiveNumber)!==n){
-          say('Nie udało się wybrać ula '+n+'. Wybierz kartę ręcznie.');return;
-        }
-        capturedHive=n;lastAutoOpened=n;
-        say('Automatycznie otwarto kartę ula '+n+'. Sprawdź treść przed zapisaniem.');
-      };
-      if(window.beeVoiceHiveContext().apiary!==target.id){
-        // Ten przypadek jest zabezpieczony powyżej, ale nie powinien wystąpić po switchApiary.
-        say('Nie udało się przełączyć na właściwą pasiekę.');return false;
-      }
-      if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(openCard);
-      else window.setTimeout(openCard,0);
-      return true;
+      try{
+        const result=window.beeVoiceOpenHiveR3(n);
+        say(result.message);
+        if(result.ok){capturedHive=n;lastAutoOpened=n;}
+        return result.ok;
+      }catch(error){say('R3 • Błąd nawigacji: '+(error.message||error));return false;}
     }
 
     start.addEventListener('click',()=>{
@@ -8013,6 +8039,7 @@ if ("serviceWorker" in navigator) {
       if(!SR){say('Rozpoznawanie mowy nie jest dostępne w tej przeglądarce. Możesz wpisać tekst ręcznie.');return;}
       if(recognition)return;
       invalidate();capturedHive=window.beeVoiceHiveContext().hive;lastAutoOpened=null;
+      let sessionText='';
       const r=new SR();recognition=r;r.lang='pl-PL';r.continuous=true;r.interimResults=false;
       start.disabled=true;stop.disabled=false;
       r.onresult=e=>{
@@ -8020,15 +8047,18 @@ if ("serviceWorker" in navigator) {
         for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)words+=' '+e.results[i][0].transcript;
         if(words.trim()){
           txt.value=(txt.value.trim()+' '+words.trim()).trim();invalidate();
-          // Najpierw analizujemy wyłącznie świeżo rozpoznaną wypowiedź,
-          // aby wcześniejsze liczby z notatki nie otwierały niewłaściwego ula.
-          const n=polishNumber(words.trim())??polishNumber(txt.value);
-          if(n!==null&&n!==lastAutoOpened)openSpokenHive(n);
+          // Analizujemy bieżącą sesję (również „ul” i „5” w osobnych wynikach Androida).
+          sessionText=(sessionText+' '+words.trim()).trim();
+          try{
+            const n=polishNumber(sessionText);
+            if(n===null){say('R3 • Tekst rozpoznany. Oczekuję na numer ula.');return;}
+            if(n!==lastAutoOpened||window.beeVoiceHiveContext().hive!==n)openSpokenHive(n);
+          }catch(error){say('R3 • Błąd analizy tekstu: '+(error.message||error));}
         }
       };
       r.onerror=e=>say('Błąd rozpoznawania: '+e.error+'. Możesz wpisać tekst ręcznie.');
       r.onend=()=>{if(recognition===r)recognition=null;start.disabled=false;stop.disabled=true;};
-      try{r.start();say('Słucham. Powiedz np. „ul 28” — aplikacja wyszuka i otworzy tę kartę.');}
+      try{r.start();say('R3 • Słucham. Powiedz np. „ul 5”.');}
       catch(e){recognition=null;start.disabled=false;stop.disabled=true;say('Nie można uruchomić mikrofonu: '+e.message);}
     });
     stop.addEventListener('click',()=>{if(recognition)try{recognition.stop()}catch(_){};});
@@ -8049,7 +8079,7 @@ if ("serviceWorker" in navigator) {
     $('bee-voice-preview').addEventListener('click',()=>{
       invalidate();const t=txt.value.trim();if(!t){say('Najpierw podyktuj lub wpisz treść przeglądu.');return;}
       const p=parse(t);
-      if(p.number!==null&&p.number!==window.beeVoiceHiveContext().hive&&!openSpokenHive(p.number))return;
+      if(p.number!==null&&!openSpokenHive(p.number))return;
       const ctx=window.beeVoiceHiveContext(),hive=ctx.hive;
       const date=$('hive-event-date')?.value;
       if(!date){say('Wybierz datę przeglądu w formularzu zdarzenia poniżej.');return;}
